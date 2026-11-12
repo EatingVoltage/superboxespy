@@ -40,6 +40,7 @@ def info():
 
 def _case(req):
     C.use_material(req.get("material"))
+    C.use_sheet(req.get("sheet"))
     return model.Case.from_dict(req.get("params") or {})
 
 
@@ -105,12 +106,16 @@ def _block_json(geo, block):
             "placed": block.placed}
 
 
-def editor(lay, parts):
+def editor(lay, parts, n_sheets):
+    """n_sheets: the sheets the build's placements really take (the Sheets tab's count, hand-placed boards included);
+    the grid model (sheets.py) only says how many fit a sheet and whether a little smaller would save one."""
     case = lay.case
     w, h = lay.size
     n = len(parts)
-    sheets = SH.sheet_count(w, h, n)
+    sheets = n_sheets if SH.per_sheet(w, h) else None
     hint = SH.hint(w, h, n)
+    if hint and sheets and hint[2] >= sheets:
+        hint = None
     return {
         "rect": list(lay.rect), "origin": [parts[0].ox, parts[0].oy],
         "boards": [{"key": p.key, "title": p.name, "part": p.index} for p in parts],
@@ -141,7 +146,7 @@ def _parts(req):
     case = _case(req)                    # sets the material every later step reads (config.use_material)
     logo = SHP.logo_path(case.logo)
     st = os.stat(logo) if logo else None
-    key = json.dumps([req.get("params") or {}, req.get("material") or {}, X.mark_text(), logo,
+    key = json.dumps([req.get("params") or {}, req.get("material") or {}, req.get("sheet"), X.mark_text(), logo,
                       [st.st_mtime_ns, st.st_size] if st else None], sort_keys=True)
     if key not in _cache:
         if len(_cache) > 8:
@@ -167,7 +172,7 @@ def build(req):
         "assembly": assembly(lay, parts), "sheets": sheets, "warnings": warnings,
         "info": {"cli": "", "thickness": C.THICKNESS, "burn": round((C.BURN_X + C.BURN_Y) / 2, 4),
                  "comp": [C.BURN_X, C.BURN_Y]},
-        "boxes_version": boxes_version(), "mark": lay.mark, "stampcase": editor(lay, parts),
+        "boxes_version": boxes_version(), "mark": lay.mark, "stampcase": editor(lay, parts, len(sheets)),
     }
 
 

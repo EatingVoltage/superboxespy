@@ -268,6 +268,30 @@ class Api(unittest.TestCase):
         rp = self.call("stampcase_op", dict(r, params=dup["params"], op="repack"))
         self.assertEqual(len(rp["params"]["pockets"]), 4)
 
+    def test_the_panel_counts_the_sheets_the_boards_take(self):
+        """The side panel's "N a sheet: S sheets" is the Sheets tab's count: boards placed by hand on sheets of their
+        own count as they lie, not as the grid would pack them."""
+        r = self.req(sample_case())
+        layout = [{"part": i, "sheet": i, "x": 20.0, "y": 20.0, "rot": 0} for i in range(4)]
+        b = self.call("build", dict(r, layout=layout))
+        self.assertEqual(len(b["sheets"]), 4)
+        self.assertEqual(b["stampcase"]["sheets"], 4)
+        self.assertGreaterEqual(b["stampcase"]["per_sheet"], 4)
+        self.assertIsNone(b["stampcase"]["hint"])
+
+    def test_the_request_sheet_sizes_the_case(self):
+        """The board-size check, Re-pack and the panel use the sheet the Sheets tab packs on, not the material's: a
+        board that fits A3 is too big on A4."""
+        self.addCleanup(C.use_sheet, None)
+        case = sample_case(20)
+        a3 = self.call("build", self.req(case))
+        self.assertEqual([p["text"] for p in a3["stampcase"]["problems"] if p["level"] == "error"], [])
+        self.assertEqual(a3["stampcase"]["sheets"], len(a3["sheets"]))
+        a4 = self.call("build", dict(self.req(case), sheet={"name": "A4", "w": 210, "h": 297, "usable": 297}))
+        self.assertTrue(any("larger than the sheet" in p["text"] for p in a4["stampcase"]["problems"]))
+        self.assertIsNone(a4["stampcase"]["sheets"])
+        self.assertLess(a4["stampcase"]["max_board"][0], 210)
+
     def test_thick_stamp_is_an_error(self):
         case = sample_case(2)
         case.pockets[0].thickness = 9.0

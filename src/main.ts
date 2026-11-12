@@ -425,7 +425,8 @@ const stampHost: sc.StampHost = {
   async op(op, extra = {}) {
     S.busy++;
     setStatus(op === "repack" ? "Packing the stamps…" : "Placing…");
-    const r = await py.call("stampcase_op", { generator: sc.GENERATOR, params: S.params, material: material(), op, ...extra });
+    const r = await py.call("stampcase_op", { generator: sc.GENERATOR, params: S.params, material: material(), sheet: S.sheet,
+                                              op, ...extra });
     S.busy--;
     setStatus("Ready");
     if (!r.ok) {
@@ -956,7 +957,8 @@ async function thumbnailBuild(name: string): Promise<Build | null> {
   const groups = await schema(name);
   let params = name === FIRST_BOX.generator ? { ...defaults(groups), ...FIRST_BOX.params } : defaults(groups);
   if (isStamp(name)) {
-    const packed = await py.call("stampcase_op", { generator: name, params: sc.demoCase(), material: material(name), op: "repack" });
+    const packed = await py.call("stampcase_op", { generator: name, params: sc.demoCase(), material: material(name),
+                                                   sheet: S.sheet, op: "repack" });
     if (!packed.ok) return null;
     params = packed.params;
   }

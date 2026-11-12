@@ -5,6 +5,8 @@ import os
 
 from evlaser import machine as M
 
+from ..sheets import sheet_tuple
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONT_DIR = os.path.join(HERE, "fonts")
 # the house logos are private and never ship with this public app: Samuel's folder natively, /logos inside Pyodide
@@ -13,7 +15,7 @@ LOGO_DIRS = (r"C:\Projects\eating voltage Fonts\logos", "/logos")
 
 MATERIAL = "poplar3.6"                   # eVlaser key: poplar sold as 4 mm
 THICKNESS = M.MATERIALS[MATERIAL]["thickness"]
-SHEET = M.MATERIALS[MATERIAL]["sheet"]
+SHEET = M.A3                             # (width, height, usable height) the boards go on: use_sheet() per request
 # kerf per axis: the material profile's, set by use_material() for every request. These defaults are the values
 # measured 2026-10-11 (superboxespy 00a) that stampcaser had fixed in (the page has them too: src/materials.ts).
 KERF_X, KERF_Y = 0.33, 0.26
@@ -25,11 +27,10 @@ def use_material(material):
     """Take thickness and burn from the request's material: {"key", "thickness", "burn_x", "burn_y"}, the page's
     compensation without a fit (kerf / 2 per axis), as every box type gets it. A request with only "kerf_x" /
     "kerf_y" (stampcaser, older pages) is cut with half of that; missing values keep the defaults above."""
-    global MATERIAL, THICKNESS, SHEET, KERF_X, KERF_Y, BURN_X, BURN_Y
+    global MATERIAL, THICKNESS, KERF_X, KERF_Y, BURN_X, BURN_Y
     material = material or {}
     if material.get("key") in M.MATERIALS:
         MATERIAL = material["key"]
-        SHEET = M.MATERIALS[MATERIAL]["sheet"]
     THICKNESS = float(material.get("thickness") or M.MATERIALS[MATERIAL]["thickness"])
     bx, by = material.get("burn_x"), material.get("burn_y")
     if bx is not None or by is not None:
@@ -41,6 +42,13 @@ def use_material(material):
     KERF_X = float(kx if kx is not None else ky if ky is not None else 0.33)
     KERF_Y = float(ky if ky is not None else kx if kx is not None else 0.26)
     BURN_X, BURN_Y = KERF_X / 2, KERF_Y / 2
+
+
+def use_sheet(sheet):
+    """The sheet the boards go on: the request's, the one its Sheets tab packs them on (as for every type), else A3.
+    The board-size check, Re-pack's sheet count and the panel's "a sheet" hint all read it (sheets.py)."""
+    global SHEET
+    SHEET = sheet_tuple(sheet) if sheet else M.A3
 
 # pockets
 AIR = 1.0                # air around a stamp, per side (user)
