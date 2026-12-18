@@ -38,6 +38,8 @@ RANGES = {
     "radius": (0, 50, 0.5), "gripheight": (0, 100, 0.5), "gripwidth": (0, 100, 0.5),
     "back_height": (0, 200, 0.5), "tabs": (0, 5, 0.1),
     "lip": (5, 200, 0.5), "back": (10, 390, 0.5), "cord": (1, 10, 0.1), "screw": (0, 10, 0.1),
+    "front_angle": (-45, 90, 1), "back_angle": (-45, 90, 1), "fullness": (0.05, 1, 0.01), "overhang": (0, 20, 0.5), "chamfer": (0, 8.5, 0.5),
+    "nose": (2, 40, 0.5),
 }
 
 

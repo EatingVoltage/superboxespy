@@ -7,11 +7,12 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "python"))
 
 import numpy as np                                   # noqa: E402
-from shapely.geometry import Point                   # noqa: E402
+from shapely.geometry import Point, Polygon, box     # noqa: E402
 
 from superboxes import api, assembly, capture, catalog, spicerack  # noqa: E402
 
 T = 3.7
+FRONT = -2 * T          # the side walls' and dividers' front: as far in front of the lip's inside as below the floor
 MAT = {"key": "poplar3.6", "thickness": T, "burn": 0.1}
 
 
@@ -51,10 +52,11 @@ class SpiceRack(unittest.TestCase):
                         self.assertGreaterEqual(p.shape.distance(Point(u, v)), e["r"])
 
     def test_sizes_and_a_flat_back(self):
-        parts, asm = build(slots="50:60", y=45, lip=18, back=100)
+        parts, asm = build(slots="50:60", y=45, lip=18, back=100, overhang=0)   # no nose in front of the front
         lo, hi = asm["outside"]["lo"], asm["outside"]["hi"]
         self.assertAlmostEqual(hi[0] - lo[0], 50 + 60 + 3 * T, places=2)
-        self.assertAlmostEqual(lo[1], -T, places=2)                 # the lip's outside
+        self.assertAlmostEqual(lo[1], FRONT, places=2)              # the side walls, a wall's width in front of the lip
+        self.assertAlmostEqual(lo[2], FRONT, places=2)              # ... and below the floor
         self.assertAlmostEqual(hi[1], 45 + T, places=2)             # the back's outside: nothing behind it
         self.assertAlmostEqual(hi[2], 100, places=2)
         back = next(pl for p, pl in zip(parts, asm["parts"]) if p.name == "back")
@@ -70,19 +72,81 @@ class SpiceRack(unittest.TestCase):
             self.assertGreater(np.linalg.det(np.asarray(pl["m"], float).reshape(3, 4)[:, :3]), 0)
             self.assertFalse(pl.get("mirrored"))
 
-    def test_the_front_stands_above_the_top_cord(self):
-        parts, asm = build(cords="40:75", lip=20)
+    def world_outline(self, parts, asm, name):
+        p = next(q for q in parts if q.name == name)
+        M = np.asarray(asm["parts"][p.index]["m"], float).reshape(3, 4)
+        pts = np.asarray(p.shape.exterior.coords)
+        return np.column_stack([pts, np.full(len(pts), T / 2), np.ones(len(pts))]) @ M.T
+
+    def test_the_nose_rolls_over_the_front_top(self):
+        parts, asm = build(cords="40:75", lip=20, nose=10, overhang=3)
         hf = spicerack.front_height([40, 75], 3.0, 20)
         self.assertEqual(hf, 75 + spicerack.CORD_MARGIN)
         self.assertEqual(spicerack.front_height(spicerack.argparseSections(params()["cords"]), 3.0, 20), 68)
-        right = next(p for p in parts if p.name == "right side")
-        pl = asm["parts"][right.index]
-        M = np.asarray(pl["m"], float).reshape(3, 4)
-        pts = np.asarray(right.shape.exterior.coords)
-        world = np.column_stack([pts, np.zeros(len(pts)), np.ones(len(pts))]) @ M.T
-        front = world[world[:, 1] < 1.0]                            # the edge above the lip, at the front
-        self.assertAlmostEqual(front[:, 2].max(), hf, delta=0.3)
+        world = self.world_outline(parts, asm, "right side")
+        nose = world[world[:, 1] < 10 - T + 0.5]                    # in front of the nose's top
+        self.assertAlmostEqual(nose[:, 2].max(), hf, delta=0.3)
         self.assertAlmostEqual(world[:, 2].max(), 120, delta=0.3)   # the back's full height at the back
+        self.assertAlmostEqual(world[:, 1].min(), FRONT - 3, delta=0.1)  # 3 mm proud of the front below it
+        self.assertAlmostEqual(asm["outside"]["lo"][1], FRONT - 3, delta=0.1)
+        side = Polygon(world[:, 1:3])                               # under the nose: straight down to the chamfer
+        for z in np.linspace(FRONT + 3.5 + 0.5, hf - 10 - 0.5, 12):
+            self.assertTrue(side.contains(Point(FRONT + 0.1, z)), z)
+            self.assertFalse(side.contains(Point(FRONT - 0.1, z)), z)
+        self.assertAlmostEqual(world[:, 2].min(), FRONT, delta=0.1)  # down to the bottom line, with the lip
+
+    def test_the_bottom_front_corner_is_chamfered(self):
+        def side(**over):
+            parts, asm = build(**over)
+            return Polygon(self.world_outline(parts, asm, "left side")[:, 1:3])
+        corner = Point(FRONT + 1, FRONT + 1)
+        self.assertFalse(side().contains(corner))                  # 3.5 mm by default
+        self.assertTrue(side(chamfer=0).contains(corner))
+        # seen from the side, the lip's end (and its fingers) stay behind the side walls
+        lip = box(-T, FRONT, 0, params()["lip"]).buffer(-0.05)
+        self.assertTrue(side().contains(lip))
+        with self.assertRaises(ValueError):                         # into the lip's and the floor's joints
+            capture.render("SpiceRack", params(chamfer=10), T, 0.1)
+
+    def test_the_cords_lie_over_the_lip(self):
+        for cord in (3, 4, 6):
+            parts, asm = build(cord=cord)
+            cords = [e for e in asm["extras"] if abs(e["b"][0] - e["a"][0]) > 50]
+            for e in cords:
+                self.assertAlmostEqual(e["a"][1] + e["r"], 0, places=2)    # its back on the jars' front
+                self.assertGreater(e["a"][2] - e["r"], params()["lip"])     # above the lip
+            side = next(p for p in parts if p.name == "right side")
+            pl = asm["parts"][side.index]
+            u, v = local(pl, cords[0]["a"])[:2]
+            hole = next(r for r in side.shape.interiors if Polygon(r).contains(Point(u, v)))
+            self.assertGreaterEqual(Polygon(side.shape.exterior).exterior.distance(Polygon(hole)),
+                                    spicerack.HOLE_WEB - 0.15)                 # its wood to the front, burn off
+        with self.assertRaises(ValueError):                         # too close to the lip for its wood
+            capture.render("SpiceRack", params(cords="22:60"), T, 0.1)
+
+    def test_the_noses_line_up(self):
+        # the side walls and every divider have one profile, seen from the side
+        parts, asm = build(front_angle=20, back_angle=50, fullness=0.6, overhang=5, nose=12)
+        clip = box(-30, 20.5, 57 - 1, 300)                         # above the lip (where the dividers stop), in
+                                                                    # front of the back's joint
+        side = lambda name: Polygon(self.world_outline(parts, asm, name)[:, 1:3]).intersection(clip)
+        right = side("right side")
+        for other in ("left side", "divider 1", "divider 3"):
+            self.assertLess(right.symmetric_difference(side(other)).area, 1.0, other)
+
+    def test_a_curve_over_a_cord_is_refused(self):
+        with self.assertRaises(ValueError):          # a big nose leaving straight up curls back over the top cord
+            capture.render("SpiceRack", params(cords="40:60", nose=30, front_angle=90), T, 0.1)
+
+    def test_a_big_nose_or_a_thick_cord_widens_the_side_walls(self):
+        def front(**over):
+            parts, asm = build(**over)
+            return self.world_outline(parts, asm, "right side")[:, 1].min()
+        self.assertAlmostEqual(front(), FRONT, delta=0.1)
+        self.assertLess(front(cord=4), FRONT - 0.2)                 # the nose keeps its wood round the top hole
+        self.assertLess(front(nose=20), front(cord=4) - 3)
+        with self.assertRaises(ValueError):
+            capture.render("SpiceRack", params(nose=60), T, 0.1)
 
     def test_two_screw_holes_or_none(self):
         def round_holes(parts):

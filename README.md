@@ -286,11 +286,15 @@ Done:
   Windows' dialogs through `serve.py`, which reads and writes there (2026-11-07). `tests/test_serve.py` runs the real
   dialogs on a desktop that's never shown.
 - the spice rack, a 12th type and the app's own generator (`python/superboxes/spicerack.py`, 2026-12-18, see
-  `.grill/spice-rack.md`): one row of jars on a wall, built like TypeTray. A low lip at the front, dividers and side
-  walls that slope up to a taller back with two screw holes, and rubber cords through every side wall and divider
-  just behind the lip, knotted outside. Slots, depth, lip, cord heights (a list, like the slots), cord Ø (holes
-  0.5 mm wider), back height and screw holes are the box's settings, all inside sizes. The 3D draws the cords and
-  their knots. Not cut yet.
+  `.grill/spice-rack.md`): one row of jars on a wall, built like TypeTray. A low lip at the front, a taller back with
+  two screw holes, side walls whose outline is one curve (an S from the back's top, a nose rolling over the front
+  top, straight down the front, a chamfered bottom corner), dividers that follow it down to the lip's top, and rubber
+  cords through every side wall and divider right over the lip, knotted outside. The side walls reach in front of the
+  lip, which puts its fingers through them, and further for a thick cord or a big nose, so every cord hole keeps 3 mm
+  of wood. Slots, depth, lip, cord heights (a list, like the slots), cord Ø (holes 0.5 mm wider), back height, screw
+  holes, the curve (front and back angle, fullness, overhang, nose) and the chamfer are the box's settings, all inside
+  sizes. A curve that still comes within 3 mm of a cord hole is refused. The 3D draws the cords and their knots. Not
+  cut yet.
 
 Not placed in 3D yet: Console2's panel springs, back-wall latches and latch clamps (8 small parts). They lie in front
 of the box. ABox's over-the-top lid sits on the box (Lift cover takes it off); its other lid styles' parts lie
@@ -329,7 +333,7 @@ python scripts/update_boxes.py [commit]                   # newer boxes.py, then
 
 How the 3D knows where parts go: `capture` hooks boxes.py while it draws and records a frame per part:
 - **`rectangularWall`:** the wall's callback 0, which fires at its inner corner.
-- **The spice rack's `slopedWall`:** the same, for its side walls and dividers.
+- **The spice rack's `profileWall`:** the same, for its side walls and dividers.
 - **`polygonWall`:** its first corner and the border list.
 - **`polygonWalls`:** the start of each strip's bottom edge.
 - **Chest-hinge lid sides (`p`/`P` edges):** the start of the edge.

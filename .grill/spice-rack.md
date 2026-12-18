@@ -41,6 +41,42 @@ than the jars and carries the screws.
 - Decision: one rack, six jars or fewer, is the whole job. Rejected: racks side by side or stacked, a wall of racks
   with a drilling template.
 
+### Third round (2026-12-18): the side curve
+- Decision: the side walls' top is an **S**, not a straight slope: from the back's top it sweeps down and rolls over
+  the front top (the nose, still 8 mm above the top cord), standing a little proud of the front face, then curls back
+  into the straight front edge above the lip. Samuel: "an s going around front top, has little overhang to make the
+  shape smooth". Rejected: a spline only from the back's top to the front top; one curve all the way down to the lip
+  (the cord holes would lose their wood).
+- Decision: the curve's settings are **angles and fullness**: front angle (how it leaves the nose's top toward the
+  back, 0 level, 90 straight up), back angle (how it meets the back's top), fullness (how far the handles reach, as
+  part of the way from nose to back). Plus overhang (mm the nose stands in front of the lip's outside) and nose (its
+  size). Defaults 0°, 0°, 0.5, 3 mm, 10 mm: a level S. Rejected: curve depth + where its deepest point sits; depth
+  only.
+- Decision: the dividers follow the same curve, so the noses line up; above the lip they're now flush with the lip's
+  outside like the side walls (they were flush with its inside).
+
+Built as two cubics (the nose, then the S), drawn as short straight lines with boxes.py corners between them so the
+burn follows the curve. The nose's handle into its top is solved for the overhang; when the front angle can't make an
+overhang (leaving straight up), the nose is a plain quarter round. A curve within 3 mm of a cord hole, or a nose that
+doesn't fit between the lip and the front top, is refused with what to change.
+
+### Fourth round (2026-12-18): the cords over the lip
+Samuel, relayed: "move the cords out almost over the lip below. the sidepieces grow in width. extend the spline down
+until bottom. bottom corner is chamfered. overhang 0mm default."
+- Decision: the cords lie **over the lip**: their holes' centres half a cord in front of the lip's inside, so the
+  cord's back is on the plane the jars' fronts stand on. Was: 3 mm + half a hole behind it.
+- Decision: the side walls **grow forward** past the lip: their front stands as far in front of the lip's inside as
+  their bottom stands below the floor (2 x 3.7 mm), so the lip's joint keeps its wood, and further when a thick cord
+  or the nose needs it (every cord hole keeps 3 mm of wood to the front and to the nose; with a 4 mm cord and the
+  10 mm nose that's 7.7 mm). The lip now puts its fingers through holes in the side walls (TypeTray's way with a
+  taller back) instead of a corner joint.
+- Decision: the curve runs **down to the bottom**: below the nose the front is one straight line down to the bottom
+  line, no step at the lip. The dividers follow the same outline above the lip, reach forward over its top and put
+  their fingers into it.
+- Decision: the bottom front corner is **chamfered**, a new setting, default 3.5 mm: it keeps the lip's end hidden
+  behind the side walls. More than about 9 mm is refused (it would reach the lip's and the floor's finger holes).
+- Decision: the nose's overhang defaults to **0 mm**: a plain round nose, flush with the front below it.
+
 ## Defaults set without asking (while building, 2026-12-18)
 - Its own generator, `python/superboxes/spicerack.py`, not a wrapper around boxes.py's TypeTray: TypeTray's
   back_height mode overlaps the back with the side walls (they'd stand 3.7 mm off the wall) and has no cords. The
@@ -48,9 +84,8 @@ than the jars and carries the screws.
   outside is one flat face against the wall.
 - All sizes are inside: slot widths, depth from the lip to the back, heights from the floor the jars stand on. No
   "outside dimensions" switch.
-- Above the lip the side walls are flush with the lip's outside; the dividers are flush with its inside.
-- The cord holes' centres sit 3 mm + half a hole behind the lip's inside (4.75 mm for a 3 mm cord), so the cord
-  presses lightly on a jar touching the lip.
+- (Rounds 1-3: above the lip the side walls were flush with the lip's outside and the cords ran 3 mm + half a hole
+  behind its inside. Round 4 replaced both.)
 - The screw holes sit 12 mm below the back's top, their centres 8 mm from the side walls' inside (a Ø8 pan head
   then has 4 mm to the side wall; a screwdriver reaches it straight from the front, above the cords).
 - A cord less than 2 mm (plus half a hole) above the floor is refused.
@@ -59,6 +94,7 @@ than the jars and carries the screws.
 
 ## Surfaced assumptions
 - The jars go in from above, behind the cords. The cords only hold them, so the slot depth has to fit the jar.
-- The cord's holes sit just behind the lip, so the cord lies against the jars' front.
+- The cords lie on the jars' front plane, so a jar touching the lip touches the cord, with no squeeze: the cord
+  stops a jar tipping forward but doesn't press it.
 - upstream boxes.py already has a `SpicesRack` (cans standing in holes in shelves), a different rack. This one is
   its own type.

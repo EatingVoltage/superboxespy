@@ -724,42 +724,45 @@ def _feet_from(front):
     return round(front.shape.bounds[2] - front.shape.bounds[0] - r["x"], 4)
 
 
-def _slope(p):
-    """The part's slopedWall record (SpiceRack's side walls and dividers), or None."""
-    return next((w for w in p.walls if w["kind"] == "slope"), None)
+def _profiled(p):
+    """The part's profileWall record (SpiceRack's side walls and dividers), or None."""
+    return next((w for w in p.walls if w["kind"] == "profile"), None)
 
 
 def spicerack(parts, t, attrs):
     """SpiceRack (python/superboxes/spicerack.py): X along the row from the left wall's inside, Y from the lip's inner
     face to the back's, Z up from the floor's top. Every part is drawn as seen from outside, so every placement is
-    right-handed and nothing needs turning. The rubber cords run through the side walls and dividers just behind the
+    right-handed and nothing needs turning. The rubber cords run through the side walls and dividers right over the
     lip, a knot outside each side wall: extras of the lip, so they come off with it when the rack comes apart."""
-    from .spicerack import cord_y, front_height
+    from .spicerack import cord_y, front_height, front_line, profile
     slots, y, lip, hb = attrs.get("slots"), attrs.get("y"), attrs.get("lip"), attrs.get("back")
     named = lambda prefix: next((p for p in parts if p.name.startswith(prefix)), None)
     bottom, front, back = (named(n) for n in ("bottom", "front", "back"))
     left, right = named("left side"), named("right side")
-    divs = sorted((p for p in parts if p.name.startswith("divider ") and _slope(p)),
+    divs = sorted((p for p in parts if p.name.startswith("divider ") and _profiled(p)),
                   key=lambda p: int(p.name.split()[1]))
     if not (slots and y and lip and hb and bottom and front and back and left and right
-            and rect(bottom) and rect(front) and rect(back) and _slope(left) and _slope(right)
+            and rect(bottom) and rect(front) and rect(back) and _profiled(left) and _profiled(right)
             and len(divs) == len(slots) - 1):
         return {}
     cords = sorted(c for c in attrs.get("cords", []) if c > 0)
     cord = float(attrs.get("cord", 3.0))
     x = sum(slots) + t * (len(slots) - 1)
     hf = front_height(cords, cord, lip)
-    top = max(hb, hf)
+    # only the curve's heights are used here (the top), so the front line's exact reach doesn't matter
+    prof = profile(front_line(2 * t, cord), y, hf, hb, attrs.get("nose", 10.0), max(0.0, attrs.get("overhang", 0.0)),
+                   attrs.get("front_angle", 0.0), attrs.get("back_angle", 0.0), attrs.get("fullness", 0.5))
+    top = max([hb, hf] + [z for _f, z in prof])
     e = max(x, y, top) * 0.35
     out = {
         bottom.index: _place("wall", wall_matrix(rect(bottom), (0, y, 0), X, -Y, -Z), -Z * e),
         front.index: _place("wall", wall_matrix(rect(front), (0, 0, 0), X, Z, -Y), -Y * e),
         back.index: _place("wall", wall_matrix(rect(back), (x, y, 0), -X, Z, Y), Y * e),
-        left.index: _place("wall", wall_matrix(_slope(left), (0, y, 0), -Y, Z, -X), -X * e),
-        right.index: _place("wall", wall_matrix(_slope(right), (x, 0, 0), Y, Z, X), X * e),
+        left.index: _place("wall", wall_matrix(_profiled(left), (0, y, 0), -Y, Z, -X), -X * e),
+        right.index: _place("wall", wall_matrix(_profiled(right), (x, 0, 0), Y, Z, X), X * e),
     }
     for p, xx in zip(divs, _cumulative(slots, t)):
-        out[p.index] = _place("wall", wall_matrix(_slope(p), (xx, 0, 0), Y, Z, X), Z * e * 1.5)
+        out[p.index] = _place("wall", wall_matrix(_profiled(p), (xx, 0, 0), Y, Z, X), Z * e * 1.5)
     starts = [sum(slots[:k]) + k * t for k in range(len(slots))]
     cells = [_cell((x0, 0, 0), (x0 + w, y, 0), (w, y)) for x0, w in zip(starts, slots)] if len(slots) > 1 else []
     cy, knot = cord_y(cord), cord * 1.5
