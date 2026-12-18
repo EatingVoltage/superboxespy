@@ -285,6 +285,12 @@ Done:
 - a box keeps its files beside its own file, a `.sbox` that opens with a double-click: Open and Save as… are
   Windows' dialogs through `serve.py`, which reads and writes there (2026-11-07). `tests/test_serve.py` runs the real
   dialogs on a desktop that's never shown.
+- the spice rack, a 12th type and the app's own generator (`python/superboxes/spicerack.py`, 2026-12-18, see
+  `.grill/spice-rack.md`): one row of jars on a wall, built like TypeTray. A low lip at the front, dividers and side
+  walls that slope up to a taller back with two screw holes, and rubber cords through every side wall and divider
+  just behind the lip, knotted outside. Slots, depth, lip, cord heights (a list, like the slots), cord Ø (holes
+  0.5 mm wider), back height and screw holes are the box's settings, all inside sizes. The 3D draws the cords and
+  their knots. Not cut yet.
 
 Not placed in 3D yet: Console2's panel springs, back-wall latches and latch clamps (8 small parts). They lie in front
 of the box. ABox's over-the-top lid sits on the box (Lift cover takes it off); its other lid styles' parts lie
@@ -317,12 +323,13 @@ python scripts/update_boxes.py [commit]                   # newer boxes.py, then
 | Path | What |
 |---|---|
 | `python/boxes/` | boxes.py, vendored unchanged (`UPSTREAM_COMMIT`) |
-| `python/superboxes/` | `catalog` (types, slider schema), `capture` (runs a generator and keeps each part, its walls' frames and their outlines), `sheets` (packing, rest pieces), `export` (LightBurn/SVG, mark, labels, sheet checks), `assembly` (3D placement, overlap check), `kerf` (per-axis compensation), `calibration`, `traylayout`, `api` (JSON for the worker); `stampcase/` (the stamp case: `model`, `layout`, `pack`, `magnets`, `labels`, `parts` = its boards as parts, `api`) |
+| `python/superboxes/` | `catalog` (types, slider schema), `capture` (runs a generator and keeps each part, its walls' frames and their outlines), `sheets` (packing, rest pieces), `export` (LightBurn/SVG, mark, labels, sheet checks), `assembly` (3D placement, overlap check), `kerf` (per-axis compensation), `calibration`, `traylayout`, `spicerack` (the spice rack generator), `api` (JSON for the worker); `stampcase/` (the stamp case: `model`, `layout`, `pack`, `magnets`, `labels`, `parts` = its boards as parts, `api`) |
 | `python/evlaser/` | copy of the eVlaser toolchain (`lbrn` writer, `machine` values, `geom`); see its `__init__` for the two changes |
 | `src/` | the page: `main` (state, wiring), `worker` + `py` (Pyodide in a web worker), `params` (sliders), `sheetview` (2D, with a copy of the rest-piece rule), `view3d` (three.js), `calibration`, `config`, `files`, `materials`, `stampcase` (the stamp case's side panel and board editor) |
 
 How the 3D knows where parts go: `capture` hooks boxes.py while it draws and records a frame per part:
 - **`rectangularWall`:** the wall's callback 0, which fires at its inner corner.
+- **The spice rack's `slopedWall`:** the same, for its side walls and dividers.
 - **`polygonWall`:** its first corner and the border list.
 - **`polygonWalls`:** the start of each strip's bottom edge.
 - **Chest-hinge lid sides (`p`/`P` edges):** the start of the edge.
@@ -333,8 +340,8 @@ hinge axes taken from where the knuckle holes land, and the lid profile. Seen fr
 v up, and the material grows outward.
 
 `assembly.clashes` samples each part's material (shrunk by 0.25 mm, so touching doesn't count) and tests it against
-every other part. `assembly.loose_parts` finds parts that touch nothing. `tests/test_core.py` requires all ten types
-to pass both.
+every other part. `assembly.loose_parts` finds parts that touch nothing. `tests/test_core.py` requires every type
+in the catalog to pass both.
 
 Cut paths separate material, they don't remove it. A region cut out of a part's hole stays with that part on the
 sheet: IntegratedHingeBox's rectangle sits inside the round hinge hole. The ring between them is a loose piece

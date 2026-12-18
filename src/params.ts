@@ -21,7 +21,10 @@ const PRETTY: Record<string, string> = {
   outside: "Outside dimensions", bottom_edge: "Bottom edge", top_edge: "Top edge", lidheight: "Lid height",
   splitlid: "Split lid at", front_height: "Front height", angle: "Panel angle", n: "Lid sides",
   play: "Play", inner_corners: "Inner corners", tabs: "Holding tabs",
+  slots: "Slots", lip: "Lip", cords: "Cords", cord: "Cord Ø", back: "Back height", screw: "Screw holes Ø",
 };
+// lists of heights, not widths side by side: their sum means nothing
+const NOT_SUMMED = new Set(["cords"]);
 
 function label(p: Param): string {
   if (PRETTY[p.name]) return PRETTY[p.name];
@@ -150,7 +153,7 @@ function sectionsRow(p: Param, value: string, onChange: OnChange) {
       commit(vals);
     };
     chips.append(add);
-    total.textContent = `${vals.length} × · ${fmt(vals.reduce((a, b) => a + b, 0))} mm`;
+    total.textContent = NOT_SUMMED.has(p.name) ? `${vals.length} ×` : `${vals.length} × · ${fmt(vals.reduce((a, b) => a + b, 0))} mm`;
   };
   const commit = (vals: number[]) => {
     const s = formatSections(vals);

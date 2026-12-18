@@ -724,9 +724,59 @@ def _feet_from(front):
     return round(front.shape.bounds[2] - front.shape.bounds[0] - r["x"], 4)
 
 
+def _slope(p):
+    """The part's slopedWall record (SpiceRack's side walls and dividers), or None."""
+    return next((w for w in p.walls if w["kind"] == "slope"), None)
+
+
+def spicerack(parts, t, attrs):
+    """SpiceRack (python/superboxes/spicerack.py): X along the row from the left wall's inside, Y from the lip's inner
+    face to the back's, Z up from the floor's top. Every part is drawn as seen from outside, so every placement is
+    right-handed and nothing needs turning. The rubber cords run through the side walls and dividers just behind the
+    lip, a knot outside each side wall: extras of the lip, so they come off with it when the rack comes apart."""
+    from .spicerack import cord_y, front_height
+    slots, y, lip, hb = attrs.get("slots"), attrs.get("y"), attrs.get("lip"), attrs.get("back")
+    named = lambda prefix: next((p for p in parts if p.name.startswith(prefix)), None)
+    bottom, front, back = (named(n) for n in ("bottom", "front", "back"))
+    left, right = named("left side"), named("right side")
+    divs = sorted((p for p in parts if p.name.startswith("divider ") and _slope(p)),
+                  key=lambda p: int(p.name.split()[1]))
+    if not (slots and y and lip and hb and bottom and front and back and left and right
+            and rect(bottom) and rect(front) and rect(back) and _slope(left) and _slope(right)
+            and len(divs) == len(slots) - 1):
+        return {}
+    cords = sorted(c for c in attrs.get("cords", []) if c > 0)
+    cord = float(attrs.get("cord", 3.0))
+    x = sum(slots) + t * (len(slots) - 1)
+    hf = front_height(cords, cord, lip)
+    top = max(hb, hf)
+    e = max(x, y, top) * 0.35
+    out = {
+        bottom.index: _place("wall", wall_matrix(rect(bottom), (0, y, 0), X, -Y, -Z), -Z * e),
+        front.index: _place("wall", wall_matrix(rect(front), (0, 0, 0), X, Z, -Y), -Y * e),
+        back.index: _place("wall", wall_matrix(rect(back), (x, y, 0), -X, Z, Y), Y * e),
+        left.index: _place("wall", wall_matrix(_slope(left), (0, y, 0), -Y, Z, -X), -X * e),
+        right.index: _place("wall", wall_matrix(_slope(right), (x, 0, 0), Y, Z, X), X * e),
+    }
+    for p, xx in zip(divs, _cumulative(slots, t)):
+        out[p.index] = _place("wall", wall_matrix(_slope(p), (xx, 0, 0), Y, Z, X), Z * e * 1.5)
+    starts = [sum(slots[:k]) + k * t for k in range(len(slots))]
+    cells = [_cell((x0, 0, 0), (x0 + w, y, 0), (w, y)) for x0, w in zip(starts, slots)] if len(slots) > 1 else []
+    cy, knot = cord_y(cord), cord * 1.5
+    rod = lambda a, b, r: {"kind": "rod", "a": [round(float(v), 3) for v in a], "b": [round(float(v), 3) for v in b],
+                           "r": round(r, 3), "part": front.index, "color": "cord"}
+    extras = []
+    for c in cords:
+        extras += [rod((-t, cy, c), (x + t, cy, c), cord / 2),
+                   rod((-t - knot, cy, c), (-t, cy, c), cord * 1.2),
+                   rod((x + t, cy, c), (x + t + knot, cy, c), cord * 1.2)]
+    return {"parts": out, "size": [x, y, top], "extras": extras,
+            "inside": _cavity((0, 0, 0), (x, y, top), cells=cells, front=lip, back=hb)}
+
+
 ASSEMBLERS = {"ABox": abox, "TypeTray": typetray, "SlidingDrawer": slidingdrawer, "HobbyCase": hobbycase,
               "TrayLayout": traylayout, "HingeBox": hingebox, "IntegratedHingeBox": integratedhingebox,
-              "PirateChest": piratechest, "Console": console, "Console2": console2}
+              "PirateChest": piratechest, "Console": console, "Console2": console2, "SpiceRack": spicerack}
 
 
 def _sheet_matrix(p, pl, sheet_w):
@@ -797,7 +847,8 @@ def _symmetry(p, tol):
 
 def assemble(name, parts, t, placements=None, sheet_w=297.0, attrs=None):
     """{"kind": "assembled"|"flat", "parts": [placement per part index], "size": [x, y, h] | None,
-        "outside": extent() | None, "inside": _cavity() | None}.
+        "outside": extent() | None, "inside": _cavity() | None, "extras": [...] (only when the assembler has some:
+        what isn't a cut part, drawn in the 3D, src/boxscene.ts Extra)}.
     Without an assembler for `name` the parts lie flat as on the sheets; parts an assembler doesn't place
     (lids, for now) lie in a row in front of the box."""
     fn = ASSEMBLERS.get(name)
@@ -818,9 +869,12 @@ def assemble(name, parts, t, placements=None, sheet_w=297.0, attrs=None):
         else:
             out.append(_place("flat", flat_matrix(cx, y0 - p.h), group="loose"))
             cx += p.w + 6
-    return {"kind": "assembled" if placed else "flat", "parts": out, "size": size,
-            "outside": extent(parts, placed, t) if placed else None,
-            "inside": known.get("inside") if placed else None}
+    res = {"kind": "assembled" if placed else "flat", "parts": out, "size": size,
+           "outside": extent(parts, placed, t) if placed else None,
+           "inside": known.get("inside") if placed else None}
+    if placed and known.get("extras"):
+        res["extras"] = known["extras"]        # what isn't a cut part: SpiceRack's cords
+    return res
 
 
 # ------------------------------------------------------------------ collisions

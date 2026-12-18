@@ -282,6 +282,7 @@ def _record_walls(box, log):
     a, b, c, d, e, f), the boxes.py part it went into, and what the kind needs:
       rect   rectangularWall: inner size x, y, edge chars. Callback 0 fires at the inner corner of the bottom edge
              (independent of the edge type, burn included): (0..x, 0..y) in the frame is the wall's inner face.
+      slope  SpiceRack's slopedWall: as rect, y the higher of its two ends.
       poly   polygonWall: the closed borders list. Callback 0 fires at the first corner, on the outline + burn.
       strip  one wall of polygonWalls: length x, height y; the frame is the start of its bottom edge.
       move   any part: the origin of the box the part is drawn in (after move() made room), size x, y."""
@@ -359,6 +360,23 @@ def _record_walls(box, log):
     box.polygonWall = polygon_wall
     box.polygonWalls = polygon_walls
     box.move = move_hook
+
+    sloped = getattr(box, "slopedWall", None)        # SpiceRack's rectangularWall with a sloped top
+    if sloped is not None:
+        slope_sig = inspect.signature(sloped)
+
+        def sloped_wall(*args, **kw):
+            bound = slope_sig.bind(*args, **kw)
+            a = bound.arguments
+            chars = "".join(e if isinstance(e, str) and len(e) == 1 else (getattr(e, "char", None) or "?")
+                            for e in a.get("edges", "eeee"))
+            r = rec("slope", x=float(a["x"]), y=float(max(a["h0"], a["h1"])), edges=chars,
+                    label=a.get("label") or "")
+            a["callback"] = with_corner_callback(a.get("callback"), r, 4)
+            log.append(r)
+            return sloped(*bound.args, **bound.kwargs)
+
+        box.slopedWall = sloped_wall
 
 
 def _probe_edges(box, log, chars):
@@ -444,7 +462,8 @@ def render(name, params, thickness, burn, labels=True, margin=0.0):
 
 ATTRS = ("x", "y", "h", "hi", "sx", "sy", "lidheight", "splitlid", "front_height", "angle", "n", "play",
          "unit_w", "unit_h", "unit_d", "rows", "shelves_n", "outside", "removable_backwall", "removable_panel",
-         "glued_panel", "inner_depth", "outside_depth", "inside_w", "inside_h", "cols")
+         "glued_panel", "inner_depth", "outside_depth", "inside_w", "inside_h", "cols",
+         "slots", "lip", "cords", "cord", "back")
 
 
 def _attrs(box):

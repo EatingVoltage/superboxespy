@@ -18,11 +18,12 @@ export interface Extent { lo: Pt3; hi: Pt3 }
 /** The clear inside of the closed box; cells = compartments (floor or opening as a flat box, clear size);
  *  front/back = inside height at the front and back of a sloped box. */
 export interface Inside extends Extent { cells: (Extent & { size: [number, number] })[]; front?: number; back?: number }
-/** Things in the box that aren't cut parts (the stamp case's magnets and stamps), in world coordinates of the
- *  assembled box; each moves with the part it belongs to (explode, lid). */
+/** Things in the box that aren't cut parts (the stamp case's magnets and stamps, the spice rack's cords and their
+ *  knots), in world coordinates of the assembled box; each moves with the part it belongs to (explode, lid). */
 export type Extra =
   | { kind: "cylinder"; at: Pt3; r: number; h: number; part: number; color: "magnet" }
-  | { kind: "box"; lo: Pt3; hi: Pt3; part: number; color: "stamp"; bad?: boolean; name?: string };
+  | { kind: "box"; lo: Pt3; hi: Pt3; part: number; color: "stamp"; bad?: boolean; name?: string }
+  | { kind: "rod"; a: Pt3; b: Pt3; r: number; part: number; color: "cord" };
 export interface Assembly {
   kind: "assembled" | "flat";
   parts: Placed3D[];
@@ -39,6 +40,7 @@ export const BAD_EDGE = new THREE.MeshStandardMaterial({ color: 0x9b1030, roughn
 const ENGRAVE = new THREE.LineBasicMaterial({ color: 0x4a2c12 });
 const MAGNET = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.35, metalness: 0.8 });
 const STAMP = new THREE.MeshStandardMaterial({ color: 0x8c3b2f, roughness: 0.9, metalness: 0 });
+const CORD = new THREE.MeshStandardMaterial({ color: 0x1e1e21, roughness: 0.9, metalness: 0 });
 export const EDGES = new THREE.LineBasicMaterial({ color: 0x3b250f, transparent: true, opacity: 0.55 });
 // the magnets' and stamps' one solid each, scaled per instance; shared by every scene, never disposed
 const UNIT_CYLINDER = new THREE.CylinderGeometry(1, 1, 1, 20);
@@ -264,17 +266,23 @@ export function buildBoxScene(b: Build, thickness: number,
       add(part, cp, c, false);
     });
   }
-  // magnets and stamps: one group per part they belong to, posed like it, one instanced solid per material;
+  // magnets, stamps and cords: one group per part they belong to, posed like it, one instanced solid per material;
   // they're in world coordinates of the assembled box, so the group takes the pose without the part's base
   const owned = new Map<number, Map<THREE.Material, THREE.Matrix4[]>>();
   const q = new THREE.Quaternion(), up = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0));
-  const at = new THREE.Vector3(), size = new THREE.Vector3();
+  const at = new THREE.Vector3(), size = new THREE.Vector3(), dir = new THREE.Vector3(), Y_UP = new THREE.Vector3(0, 1, 0);
   for (const e of asm.extras ?? []) {
     if (!asm.parts[e.part]) continue;
     let mat: THREE.Material, m: THREE.Matrix4;
     if (e.kind === "cylinder") {
       mat = MAGNET;                                        // three's cylinders stand on Y; ours on Z
       m = new THREE.Matrix4().compose(at.set(e.at[0], e.at[1], e.at[2] + e.h / 2), up, size.set(e.r, e.h, e.r));
+    } else if (e.kind === "rod") {
+      mat = CORD;                                          // a cylinder from a to b
+      dir.set(e.b[0] - e.a[0], e.b[1] - e.a[1], e.b[2] - e.a[2]);
+      const len = dir.length();
+      m = new THREE.Matrix4().compose(at.set((e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2, (e.a[2] + e.b[2]) / 2),
+        new THREE.Quaternion().setFromUnitVectors(Y_UP, dir.divideScalar(len || 1)), size.set(e.r, len, e.r));
     } else {
       const [x0, y0, z0] = e.lo, [x1, y1, z1] = e.hi;
       mat = e.bad ? BAD : STAMP;
@@ -291,7 +299,7 @@ export function buildBoxScene(b: Build, thickness: number,
     const group = new THREE.Group();
     group.matrixAutoUpdate = false;
     for (const [mat, ms] of byMat) {
-      const mesh = new THREE.InstancedMesh(mat === MAGNET ? UNIT_CYLINDER : UNIT_BOX, mat, ms.length);
+      const mesh = new THREE.InstancedMesh(mat === MAGNET || mat === CORD ? UNIT_CYLINDER : UNIT_BOX, mat, ms.length);
       ms.forEach((m, i) => mesh.setMatrixAt(i, m));
       group.add(mesh);
     }

@@ -9,10 +9,12 @@ import math
 import boxes
 from boxes import ArgparseEdgeType, BoolArg, argparseInts, argparseSections
 
-# name -> module. Order = menu order. ABox is the first fully supported type (2D, export, 3D).
+# name -> module. Order = menu order. ABox is the first fully supported type (2D, export, 3D). SpiceRack is this
+# app's own generator (python/superboxes/spicerack.py), not one of boxes.py's.
 GENERATORS = {
     "ABox": "boxes.generators.abox",
     "TypeTray": "boxes.generators.typetray",
+    "SpiceRack": "superboxes.spicerack",
     "TrayLayout": "boxes.generators.traylayout",
     "HingeBox": "boxes.generators.hingebox",
     "IntegratedHingeBox": "boxes.generators.integratedhingebox",
@@ -35,6 +37,7 @@ RANGES = {
     "unit_d": (20, 390, 0.5), "unit_h": (10, 200, 0.5), "rows": (1, 20, 1),
     "radius": (0, 50, 0.5), "gripheight": (0, 100, 0.5), "gripwidth": (0, 100, 0.5),
     "back_height": (0, 200, 0.5), "tabs": (0, 5, 0.1),
+    "lip": (5, 200, 0.5), "back": (10, 390, 0.5), "cord": (1, 10, 0.1), "screw": (0, 10, 0.1),
 }
 
 
