@@ -59,7 +59,8 @@ export function renderCalibration(root: HTMLElement, ctx: CalibCtx) {
 
   // --- step 1: kerf sheet
   const get00a = h("button", { class: "primary" }, "Get 00a kerf test");
-  get00a.onclick = () => exportSheet(ctx, "kerf", {});
+  // the material decides the LightBurn layers: without it the strips came out with poplar's CUT on every material
+  get00a.onclick = () => exportSheet(ctx, "kerf", { material: { key: p.key, thickness: p.thickness } });
   const show00a = h("button", {}, "Show");
   show00a.onclick = () => {
     shown = "kerf";

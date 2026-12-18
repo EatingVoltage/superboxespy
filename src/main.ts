@@ -24,6 +24,7 @@ function defaultOptions(): Options {
 const S = {
   catalog: [] as { name: string; short: string; description: string; group: string }[],
   boxesVersion: "",
+  placeholders: {} as Record<string, number[]>,   // per material key: its LightBurn layers still on guessed values
   schemas: new Map<string, Group[]>(),
   generator: "ABox",
   name: "abox-50-tester",
@@ -170,6 +171,10 @@ function renderMaterial() {
     el.append(h("div", { class: "notice" }, stamp
       ? "The kerf of this material hasn't been measured: cut the 00a kerf test first (Calibrate…). Until then the case uses 0.33 / 0.26."
       : "Burn 0.10 is boxes.py's default, never measured on your Falcon2. Cut the calibration sheets (Calibrate…) before cutting boxes you care about."));
+  }
+  if (S.placeholders[p.key]?.length) {
+    el.append(h("div", { class: "notice" },
+      "This material's LightBurn values are guesses, never cut: its layers are named PLACEHOLDER. Run its cut and engrave tests and set the winners first."));
   }
 }
 
@@ -1141,6 +1146,8 @@ async function main() {
   }
   S.catalog = cat.generators;
   S.boxesVersion = cat.boxes_version;
+  S.placeholders = Object.fromEntries(Object.entries(cat.materials ?? {})
+    .map(([k, v]) => [k, (v as { placeholder: number[] }).placeholder]));
   await files.restoreFolder();
   wire();
   showHome();

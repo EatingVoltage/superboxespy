@@ -20,6 +20,15 @@ const DEFAULTS: Record<string, MaterialProfile> = {
     // the eVlaser skill's fits table. A value entered in the Calibration tab overrides these.
     kerfX: 0.33, kerfY: 0.26, fitPress: 0.02, fitGlue: null, measuredOn: "2026-10-11",
   },
+  "oak5": {
+    // added 2026-12-18: called 5 mm (the user). Measured 2026-12-18 with oak's CUT at 20 + 20 (19 + 19 since): the
+    // 00a strips 97.4 / 98.2 mm over 10 bars, the sheet 4.2; the 00b comb read as pairs, A +0.00 with another row's
+    // B or C, so a box's one fit is half the partner's: press slot C +0.04 / corner B +0.06 -> +0.02 / +0.03,
+    // glue slot C +0.02 / corner B -0.04 -> +0.01 / -0.02. Taken: press +0.02 (the slot's; a hair under the corner's,
+    // loose rather than cracked in hard oak), glue 0.00 (between). Also in the eVlaser skill's fits table
+    key: "oak5", label: "Oak ply 5 mm (measures 4.2)", thickness: 4.2, thicknessMeasured: true,
+    kerfX: 0.26, kerfY: 0.18, fitPress: 0.02, fitGlue: 0, measuredOn: "2026-12-18",
+  },
 };
 
 const MEASURED = ["kerfX", "kerfY", "fitPress", "fitGlue", "measuredOn"] as const;

@@ -320,6 +320,7 @@ def job_time(parts, layers, overscan=1.4):
         speed = dict(s["values"]).get("speed")
         line_mm, regions = 0.0, []
         sub = [dict(v) for mode, v in s.get("sub", []) if mode == "Scan"]
+        passes = [dict(v)["speed"] for mode, v in s.get("sub", []) if mode == "Cut"]   # a Line sub-layer: a 2nd pass
         for p in parts:
             for it in p.items:
                 if it[0] != index:
@@ -338,5 +339,6 @@ def job_time(parts, layers, overscan=1.4):
                     regions += [Polygon(r).buffer(0) for r in rings if len(r) > 2]
         scan_s = sum(_scan_seconds(regions, v["interval"], v["speed"], overscan) for v in sub) if regions else 0.0
         if line_mm or scan_s:
-            out[name] = round((line_mm / speed if speed else 0) / 60 + scan_s / 60, 1)
+            line_s = (line_mm / speed if speed else 0) + sum(line_mm / v for v in passes)
+            out[name] = round(line_s / 60 + scan_s / 60, 1)
     return out

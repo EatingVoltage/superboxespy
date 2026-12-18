@@ -35,6 +35,28 @@ MATERIALS = {
         ],
         "placeholder": set(),
     },
+    "oak5": {
+        "label": "oak ply 5 mm (measures 4.2), A3",
+        "thickness": 4.2,                   # called 5 mm (the user); calipered 4.2 at the kerf strips, 2026-12-18
+        "sheet": A3,
+        # the user's picks off the eVlaser skill's oak tests (C:\Projects\Laser lightburn\oak 5 00a cut test [2] /
+        # 00b engrave test, 2026-12-18), as in its machine.py: FILL 60 + scan 35, LINE 60 (poplar's own), CUT 19 + 19.
+        # This copy has no LETTERS layer (the skill's oak LETTERS: 12 %, constant power)
+        "layers": [
+            (FILL, "FILL black", {"type": "Cut", "values": [("maxPower", 60), ("maxPower2", 20), ("speed", 133)],
+                                  "sub": [("Scan", [("minPower", 10), ("maxPower", 35), ("maxPower2", 10),
+                                                    ("speed", 133), ("interval", 0.22)])]}),
+            (LINE, "LINE blue", {"type": "Cut", "values": [("maxPower", 60), ("maxPower2", 20), ("speed", 133)]}),
+            # 19 + 19 (2026-12-18): the oak cut test found 20 + 20 the cleanest and 25 + 25 not through; fibres held
+            # some fit-comb plates at 20 + 20, so the user went one notch slower ("go to 19+19"). The kerf and fits
+            # below (src/materials.ts) were read at 20 + 20
+            (CUT, "CUT red", {"type": "Cut", "values": [("maxPower", 100), ("maxPower2", 20), ("speed", 19),
+                                                        ("overcut", 0.2)],
+                              "sub": [("Cut", [("maxPower", 100), ("maxPower2", 20), ("speed", 19),
+                                               ("overcut", 0.2)])]}),
+        ],
+        "placeholder": set(),
+    },
     "card": {
         "label": "card 250-300 g/m2, A4",
         "thickness": 0.4,

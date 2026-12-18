@@ -226,6 +226,23 @@ class Export(unittest.TestCase):
         self.assertNotIn("frame", lb)
         self.assertEqual(res["sheets"][0]["pieces"], [])
 
+    def test_oak_gets_its_own_layers(self):
+        # oak ply called 5 mm, 4.2 thick (2026-12-18): its own cut off the oak tests, never poplar's
+        req = {**self.req, "material": {"key": "oak5", "thickness": 4.2, "burn": 0.1}}
+        req["layout"] = api.build(req)["placements"]
+        res = api.export(req)
+        self.assertTrue(res["ok"], res.get("error"))
+        lb = [f for f in res["files"] if f["kind"] == "lbrn2"][0]["content"]
+        self.assertIn('MaterialHeight="4.2"', lb)
+        self.assertIn("Material: oak ply 5 mm (measures 4.2), A3.", lb)
+        self.assertIn('<name Value="3 CUT red - through"/>', lb)       # the user's 19 + 19 off the cut test
+        self.assertNotIn("PLACEHOLDER", lb)                              # every layer picked off the oak tests
+        self.assertEqual(lb.count('<speed Value="19"/>'), 4)           # CUT and the rest-piece cuts, two passes each
+        self.assertEqual(lb.count('<overcut Value="0.2"/>'), 4)
+        self.assertNotIn('<speed Value="12.5"/>', lb)
+        cat = json.loads(api.call("catalog", ""))
+        self.assertEqual(cat["materials"]["oak5"]["placeholder"], [])
+
     def test_lightburn_saved_layers_survive_a_rebuild(self):
         first = [f for f in api.export(self.req)["files"] if f["kind"] == "lbrn2"][0]["content"]
         # what LightBurn does when the user saves: header gains AskForSendName, CUT speed changed by hand
