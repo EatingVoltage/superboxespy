@@ -288,7 +288,8 @@ Done:
 - the spice rack, a 12th type and the app's own generator (`python/superboxes/spicerack.py`, 2026-12-18, see
   `.grill/spice-rack.md`): one row of jars on a wall, built like TypeTray. A low lip at the front, a taller back with
   two screw holes, side walls whose outline is one curve (an S from the back's top, a nose rolling over the front
-  top, straight down the front, a chamfered bottom corner), dividers that follow it down to the lip's top, and rubber
+  top, straight down the front, a chamfered bottom corner), dividers that follow it down to the lowest cord and then
+  curve in an S down to the lip's front face, and rubber
   cords through every side wall and divider right over the lip, knotted outside. The side walls reach in front of the
   lip, which puts its fingers through them, and further for a thick cord or a big nose, so every cord hole keeps 3 mm
   of wood. Slots, depth, lip, cord heights (a list, like the slots), cord Ø (holes 0.5 mm wider), back height, screw

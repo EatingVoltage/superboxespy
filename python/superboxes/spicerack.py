@@ -2,9 +2,10 @@
 
 A floor, a low lip at the front, a taller back with screw holes, and side walls and dividers whose outline is one curve:
 from the back's top an S sweeps down and rolls over the front top (just above the top cord) as a nose, then runs down
-the front, a little in front of the lip, to the bottom, where the corner is chamfered (the dividers stop on the lip's
-top). Rubber cords run through a hole in every side wall and divider, right over the lip, and are knotted outside the
-side walls; the jars go in from above, behind the cords.
+the front, a little in front of the lip, to the bottom, where the corner is chamfered (the dividers leave the front
+under the lowest cord in an S that ends flush with the lip's front face, and sit on the lip's top behind it). Rubber
+cords run through a hole in every side wall and divider, right over the lip, and are knotted outside the side walls;
+the jars go in from above, behind the cords.
 
 The joints are TypeTray's: walls stand on the floor's fingers ("h" bottom edges), the back takes the side walls in
 corner joints (F / f), so its outside is one flat face against the wall, the lip puts its fingers through holes in the
@@ -14,7 +15,7 @@ the jars stand on.
 
 Every part is drawn as seen from outside the finished rack (the 3D places them turned, never mirrored): the left side
 with the back on its left, the right side and the dividers with the front on their left, the back from behind. The
-side walls and the dividers share one outline above the lip, so their noses line up.
+side walls and the dividers share one outline above the lowest cord, so their noses line up.
 
 World coordinates here, as in the 3D: Y from the lip's inside (where the jars stand) to the back, negative in front;
 Z up from the floor's top.
@@ -117,6 +118,17 @@ def profile(front, y, hf, hb, nose, overhang, front_angle, back_angle, fullness)
     pts += _bezier(N, (N[0] + L * dfa[0], N[1] + L * dfa[1]),
                    (B[0] - L * math.cos(ab), B[1] - L * math.sin(ab)), B, 48)[1:]
     return pts
+
+
+def divider_front(front, zj, lip, cords, cord, t):
+    """The dividers' front under the nose, world (Y, Z) from the front line to the lip's inside top corner: an S,
+    straight down at both ends, from the front line to the lip's front top edge, so it runs on into the lip's front
+    face, then along the lip's top (the divider sits on it) to its inside, where the divider's joint with the lip
+    goes down. The S starts (below a straight bit of the front line) where the lowest cord hole's wood ends, or at
+    the nose; both handles are half its height."""
+    z1 = max(lip + 0.5, min([zj] + [c - cord_hole(cord) / 2 - HOLE_WEB for c in cords]))
+    k = (z1 - lip) / 2
+    return _bezier((front, z1), (front, z1 - k), (-t, lip + k), (-t, lip), 48) + [(0.0, lip)]
 
 
 class SpiceRack(Boxes):
@@ -257,7 +269,8 @@ class SpiceRack(Boxes):
         # the side walls reach in front of the lip as far as below the floor, more for thick cords and big noses
         front = fit_front(front_line(sw, self.cord), cords, self.cord, curve)
         prof = profile(front, *curve)
-        self.check_cords(prof, cords, yc, r, lip, front, y)
+        s_front = divider_front(front, prof[0][1], lip, cords, self.cord, t)
+        self.check_cords([(0.0, 0.0)] + s_front[::-1] + prof + [(y, 0.0)], cords, yc, r)
         cham = max(0.0, self.chamfer)
         most = sw - t - front - CHAMFER_WEB * math.sqrt(2)      # where it would come too close to the joints
         if cham > most:
@@ -265,11 +278,11 @@ class SpiceRack(Boxes):
         divs = self.dividers()
 
         # the outlines, world (Y, Z), from the back's top round the front: the side walls' down to the bottom line
-        # under the floor (chamfered at the front), the dividers' to the lip's top, which they sit on
+        # under the floor (chamfered at the front), the dividers' in an S down to the lip's front face
         over = list(reversed(prof))
         bottom_front = [(front, -sw + cham), (front + cham, -sw)] if cham > 0 else [(front, -sw)]
         side_path = over + bottom_front
-        divider_path = over + [(front, lip)]
+        divider_path = over + s_front
 
         def wall_holes(u_of_y, lip_holes):
             def draw():
@@ -309,10 +322,10 @@ class SpiceRack(Boxes):
                              move="right", label="divider %d" % (k + 1))
 
     @staticmethod
-    def check_cords(prof, cords, yc, r, lip, front, y):
-        """Every cord hole keeps HOLE_WEB of wood to the dividers' outline (the side walls have more): above the lip's
-        top, behind the front, under the curve. Refused otherwise, with what to change."""
-        outline = Polygon([(0.0, 0.0), (0.0, lip), (front, lip)] + list(prof) + [(y, 0.0)])
+    def check_cords(outline, cords, yc, r):
+        """Every cord hole keeps HOLE_WEB of wood to the dividers' outline (the side walls have more): above their S
+        onto the lip, behind the front, under the curve. Refused otherwise, with what to change."""
+        outline = Polygon(outline)
         for c in cords:
             hole = Point(yc, c)
             if not outline.contains(hole) or outline.exterior.distance(hole) < r + HOLE_WEB - 1e-6:

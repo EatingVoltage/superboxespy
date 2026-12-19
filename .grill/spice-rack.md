@@ -77,6 +77,15 @@ until bottom. bottom corner is chamfered. overhang 0mm default."
   behind the side walls. More than about 9 mm is refused (it would reach the lip's and the floor's finger holes).
 - Decision: the nose's overhang defaults to **0 mm**: a plain round nose, flush with the front below it.
 
+### Fifth round (2026-12-19): the dividers' front
+Samuel: "the dividers have a hard edge where they meet the front lip. make it a smooth curve there too. s curve."
+- Decision: under the lowest cord the dividers leave the front line in an **S** that ends flush with the lip's
+  **front face**, straight down at both ends, so it runs smoothly out of the front and on into the lip. Behind it the
+  divider sits on the lip's top and puts its fingers in. Was: a square corner onto a ledge over the lip's top. A
+  first try ended the S on the lip's inside top corner; Samuel: "it should be flush to front surface of front piece".
+- Set without asking: the S starts where the lowest cord hole's wood ends (cord height - half a hole - 3 mm), so its
+  height follows the cords and the lip; both handles are half its height. No setting for it.
+
 ## Defaults set without asking (while building, 2026-12-18)
 - Its own generator, `python/superboxes/spicerack.py`, not a wrapper around boxes.py's TypeTray: TypeTray's
   back_height mode overlaps the back with the side walls (they'd stand 3.7 mm off the wall) and has no cords. The

@@ -127,12 +127,39 @@ class SpiceRack(unittest.TestCase):
     def test_the_noses_line_up(self):
         # the side walls and every divider have one profile, seen from the side
         parts, asm = build(front_angle=20, back_angle=50, fullness=0.6, overhang=5, nose=12)
-        clip = box(-30, 20.5, 57 - 1, 300)                         # above the lip (where the dividers stop), in
-                                                                    # front of the back's joint
+        clip = box(-30, 36, 57 - 1, 300)                           # above the dividers' S (the lowest cord's
+                                                                    # wood: 40 - 4.75), in front of the back's joint
         side = lambda name: Polygon(self.world_outline(parts, asm, name)[:, 1:3]).intersection(clip)
         right = side("right side")
         for other in ("left side", "divider 1", "divider 3"):
             self.assertLess(right.symmetric_difference(side(other)).area, 1.0, other)
+
+    def test_the_dividers_s_onto_the_lip(self):
+        for over in ({}, {"lip": 26.5, "cord": 4}, {"cords": "30:55:90", "cord": 2}):
+            parts, asm = build(**over)
+            p = params(**over)
+            lip, low = p["lip"], min(spicerack.argparseSections(p["cords"]))
+            top = low - spicerack.cord_hole(p["cord"]) / 2 - spicerack.HOLE_WEB
+            w = self.world_outline(parts, asm, "divider 1")[:, 1:3]
+            front = w[:, 0].min()
+            # the old square corner over the lip's top is gone: the S leaves the front at the lowest cord's wood
+            div = Polygon(w)
+            self.assertFalse(div.contains(Point(front + 0.5, lip + 0.5)), over)
+            self.assertTrue(div.contains(Point(front + 0.3, top + 0.5)), over)
+            mid = (top + lip) / 2                                   # halfway down, halfway to the lip's face
+            self.assertTrue(div.contains(Point((front - T) / 2 + 0.5, mid)), over)
+            self.assertFalse(div.contains(Point((front - T) / 2 - 0.5, mid)), over)
+            # smooth: no turn sharper than a few degrees between the front line and the lip's inside
+            ring = np.roll(w[:-1], -int(np.argmax(w[:-1, 1])), axis=0)   # from its top, so the S isn't cut in two
+            seg = [(a, b) for a, b in ring if lip + 0.3 < b < top + 2 and a < -T - 0.05]
+            heading = [np.degrees(np.arctan2(b1 - b0, a1 - a0)) for (a0, b0), (a1, b1) in zip(seg, seg[1:])
+                       if np.hypot(a1 - a0, b1 - b0) > 1e-3]
+            turns = [abs((h1 - h0 + 180) % 360 - 180) for h0, h1 in zip(heading, heading[1:])]
+            self.assertLess(max(turns), 12, over)
+            # it ends flush with the lip's front face, heading down, and the divider sits on the lip's top
+            self.assertFalse(div.contains(Point(-T - 0.2, lip + 0.3)), over)
+            self.assertTrue(div.contains(Point(-T + 0.2, lip + 0.3)), over)
+            self.assertTrue(div.contains(Point(-0.3, lip + 0.3)), over)
 
     def test_a_curve_over_a_cord_is_refused(self):
         with self.assertRaises(ValueError):          # a big nose leaving straight up curls back over the top cord
