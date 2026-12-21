@@ -26,7 +26,7 @@ Things that need Samuel at the laser or his answer. The plans and their reasons 
       default, and anything that chars into a blob or comes out too faint. That sets the smallest size the app allows
       and the default style. Rebuild: `.venv/Scripts/python scripts/symbol_test_sheet.py "C:\Projects\Laser lightburn\SYMBOL TEST"`.
 - [ ] **Cut the pattern web test booklet** (`.grill/surface-patterns.md`): `C:\Projects\Laser lightburn\PATTERN WEB TEST\00_pattern-web-test-booklet.lbrn2`,
-      about 9 min (8.6 of it CUT), preview `00_pattern-web-test-booklet_wood.png`. A cover (the eatingVoltage logo) and
+      about 8.3 min (7.9 of it CUT), preview `00_pattern-web-test-booklet_wood.png`. A cover (the eatingVoltage logo) and
       eight plates, HEX and VORONOI at 10 mm cells, webs of 1.5, 2, 2.5 and 3 mm, cut with burn X 0.185 / Y 0.15; two
       Ø5 cord holes along every page's left edge, split so the dropouts fall through. Also say whether the split halves
       fell through and the cord binding works. Report per plate: did every cell drop out, is the web
@@ -40,3 +40,8 @@ Things that need Samuel at the laser or his answer. The plans and their reasons 
       where hatch meets a cell edge, the cut webs hold, and the app's times are within ~20 % of LightBurn's preview.
       Also say whether the stones in the letters' open bowls (the C, inside the V, the S's top) look right, or the logo
       wants **Box around it** (closed-in spaces, the Λs on their rule, are kept clear).
+- [ ] **Poplar's fit at the new CUT** (since 2026-12-21 superboxes writes your current poplar layers: LINE 60 %, FILL
+      60 + scan 35 %, CUT 25 then 30 mm/s). The kerf (X 0.33 / Y 0.26) and the press fit (+0.02) were measured at the
+      old one pass at 12.5, and 25 + 30 puts 8 % less energy into each mm. On the first poplar box cut at 25 + 30: do
+      the joints still press together as before? Looser means a narrower kerf: cut 00a / 00b again from the
+      calibration tab.

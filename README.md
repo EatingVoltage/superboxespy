@@ -263,10 +263,11 @@ page. Calibration sheets are `00a_kerf-test` and `00b_fit-comb` in
   up, but only if the superboxes window still has focus by then. With LightBurn already open, the project opens in
   that LightBurn, which first asks whether to save the project it has open, as a double-click on the file would.
 
-| Colour | Layer | Mode | poplar 3.6 values | Used for |
+| Colour | Layer | Mode | poplar 3.7 values | Used for |
 |---|---|---|---|---|
-| blue C01 | 2 LINE | Line | 42 % · 133 mm/s | maker's mark, engraved labels, etching from boxes.py |
-| red C02 | 3 CUT | Line | 100 % · 12.5 mm/s, 1 pass, no kerf offset | every cut (boxes.py's outer and inner cuts) |
+| black C00 | 1 FILL | Line + Scan sub-layer | line 60 % · 133 mm/s, scan 35 % · 133 mm/s at 0.22 | small solid logos and symbols, a pattern's Fill |
+| blue C01 | 2 LINE | Line | 60 % · 133 mm/s | maker's mark, engraved labels, etching from boxes.py |
+| red C02 | 3 CUT | Line + Line sub-layer | 100 % · 25 mm/s, then 100 % · 30 mm/s, no kerf offset | every cut (boxes.py's outer and inner cuts) |
 | C07 | 4 CUT frame | Line | CUT's values | the rest-piece cuts, run last; switch its Output off to keep a sheet whole |
 | T1 | tool | never output | | sheet outline up to the 390 mm reach (its top edge is the reach line), part labels |
 

@@ -18,20 +18,29 @@ EDGE = 3.0               # min distance between a part and the sheet edge
 GAP = 1.5                # min gap between two cut parts
 
 # "Cut" = LightBurn Line mode, "Scan" = Fill mode. Speeds in mm/s (that is how LightBurn 2.1 stores them).
-_FILL_SUB = ("Scan", [("minPower", 10), ("maxPower", 10), ("maxPower2", 10), ("speed", 100), ("interval", 0.22)])
+# FILL's scan: 35 % (min 10) at 133 since 2026-11-29 (the user, the ELEMENTS promo ring v3's power test; 10 % at 100
+# before, too weak for its bold letters)
+_FILL_SUB = ("Scan", [("minPower", 10), ("maxPower", 35), ("maxPower2", 10), ("speed", 133), ("interval", 0.22)])
 
 MATERIALS = {
     "poplar3.6": {   # key kept from the first batch; the sheets now measure 3.7 (user, 2026-10-11)
         "label": "poplar ply 3.7 mm (sold as 4 mm), A3",
         "thickness": 3.7,
         "sheet": A3,
-        # the user's own values, entered in LightBurn on 2026-10-11
+        # the user's own values, as in the eVlaser skill's machine.py (2026-12-21). This copy has no LETTERS layer
+        # (the skill's: 15 %, constant power)
         "layers": [
-            (FILL, "FILL black", {"type": "Cut", "values": [("maxPower", 35), ("maxPower2", 20), ("speed", 133)],
+            # FILL's line pass 60 % since 2026-11-29 (35 before; the promo ring v3's power test, as its scan)
+            (FILL, "FILL black", {"type": "Cut", "values": [("maxPower", 60), ("maxPower2", 20), ("speed", 133)],
                                   "sub": [_FILL_SUB]}),
-            (LINE, "LINE blue", {"type": "Cut", "values": [("maxPower", 42), ("maxPower2", 20), ("speed", 133)]}),
-            # confirmed 2026-10-11: one pass cuts through 3.6 poplar, no problems
-            (CUT, "CUT red", {"type": "Cut", "values": [("maxPower", 100), ("maxPower2", 20), ("speed", 12.5)]}),
+            # 60 % since 2026-11-27 ("a bit darker", the user; 42 before)
+            (LINE, "LINE blue", {"type": "Cut", "values": [("maxPower", 60), ("maxPower2", 20), ("speed", 133)]}),
+            # two passes since 2026-12-12, against smoke marks on the underside: 25, which must not go through yet,
+            # then a Line sub-layer at 30 (the user's pick off the last-pass test, 2026-12-14, one step slower than
+            # 35, the edge). 0.073 s a mm, 8 % under the old one pass at 12.5 (confirmed 2026-10-11, stained the
+            # underside). The kerf and fits (src/materials.ts) were read at 12.5 one pass, not re-checked at 25 + 30
+            (CUT, "CUT red", {"type": "Cut", "values": [("maxPower", 100), ("maxPower2", 20), ("speed", 25)],
+                              "sub": [("Cut", [("maxPower", 100), ("maxPower2", 20), ("speed", 30)])]}),
         ],
         "placeholder": set(),
     },

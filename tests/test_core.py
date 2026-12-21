@@ -209,11 +209,14 @@ class Export(unittest.TestCase):
         self.assertGreater(int(prios["2"]), int(prios["1"]))
         self.assertGreater(int(prios["7"]), int(prios["2"]))
         self.assertIn('<name Value="4 CUT frame - frees the rest pieces, runs last"/>', lb)
-        self.assertEqual(lb.count('<speed Value="12.5"/>'), 2)
+        # poplar's CUT in two passes, 25 then a Line sub-layer at 30 (2026-12-14); the rest-piece cuts the same
+        self.assertEqual(lb.count('<speed Value="25"/>'), 2)
+        self.assertEqual(lb.count('<speed Value="30"/>'), 2)
+        self.assertNotIn('<speed Value="12.5"/>', lb)
         self.assertIn("Rest pieces: top rest piece 297 x ", lb)
         self.assertEqual(res["sheets"][0]["pieces"][0]["name"], "top rest piece")
         self.assertIn('<maxPower Value="100"/>', lb)
-        self.assertIn('<speed Value="12.5"/>', lb)
+        self.assertIn('<maxPower Value="60"/>', lb)                     # LINE 60 % (2026-11-27)
         self.assertIn("Start From: Absolute Coords", lb)
         self.assertIn('Optimize_InnerToOuter Value="1"', lb)
 
@@ -247,14 +250,14 @@ class Export(unittest.TestCase):
         first = [f for f in api.export(self.req)["files"] if f["kind"] == "lbrn2"][0]["content"]
         # what LightBurn does when the user saves: header gains AskForSendName, CUT speed changed by hand
         saved = first.replace('<LightBurnProject ', '<LightBurnProject AskForSendName="True" ', 1)
-        saved = saved.replace('<speed Value="12.5"/>', '<speed Value="11"/>')
+        saved = saved.replace('<speed Value="25"/>', '<speed Value="11"/>')
         res = api.export({**self.req, "previous": saved})
         lb = [f for f in res["files"] if f["kind"] == "lbrn2"][0]["content"]
         self.assertIn('<speed Value="11"/>', lb)
         self.assertIn("carried over", lb)
         res2 = api.export({**self.req, "previous": first})   # our own file: nothing to keep
         lb2 = [f for f in res2["files"] if f["kind"] == "lbrn2"][0]["content"]
-        self.assertIn('<speed Value="12.5"/>', lb2)
+        self.assertIn('<speed Value="25"/>', lb2)
 
     def test_one_project_with_a_page_per_sheet(self):
         req = {"generator": "ABox", "params": ui_params("ABox", x=250, y=250, h=250), "material": MAT,
