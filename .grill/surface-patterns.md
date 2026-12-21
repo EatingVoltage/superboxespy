@@ -88,6 +88,9 @@ and in the end a pattern that wraps the closed box as one surface. Worked throug
     An engraved pattern is cut back round the mark the same way.
   - A pattern's time is the sheets' own estimate: LINE at the line speed, FILL by scanlines with 1.4 overscan.
   - In Pyodide a CANVAS-lid hatch with a gradient builds in about 0.5 s; an unchanged pattern comes from the cache.
+- 2026-12-21, the web test made a booklet (the user): a cover with the eatingVoltage logo (the plain one of the two
+  in `eatingVoltage logo.lbrn2`), every page 80 x 56 with a 12 mm binding strip at the left, two Ø5 cord holes in it
+  (a quarter of the page from the top and the bottom), each split across X so its dropout falls in halves.
 - Known, not ours: TrayLayout's export trips an edge assertion (a part at x 2.2 < 3) on HEAD already.
 
 ## Surfaced assumptions

@@ -182,7 +182,8 @@ is the +0.00 plates turned 90°. With correct compensation they fit exactly like
   hugging the word (a letter's counter stays clear); **Box around it** on an item clears a box instead. Holes and the
   maker's mark always get a clearing: a cut pattern leaves out its cells where the mark goes. The bar shows the time
   (a first guess, as the sheets'). A pattern draws the same from its stored seed on every PC.
-  `scripts/pattern_web_test.py` writes the web test sheet (hex and Voronoi at webs of 1.5, 2, 2.5 and 3 mm).
+  `scripts/pattern_web_test.py` writes the web test as a booklet: a cover with the eatingVoltage logo, then hex and
+  Voronoi plates at webs of 1.5, 2, 2.5 and 3 mm, each page with two cord holes along its left edge.
 
 ## The stamp case
 

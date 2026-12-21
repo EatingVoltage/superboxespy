@@ -25,9 +25,11 @@ Things that need Samuel at the laser or his answer. The plans and their reasons 
       reads in each (MIDI's five pins, the screw's thread, the resistor's zigzag), whether LINE or SOLID should be the
       default, and anything that chars into a blob or comes out too faint. That sets the smallest size the app allows
       and the default style. Rebuild: `.venv/Scripts/python scripts/symbol_test_sheet.py "C:\Projects\Laser lightburn\SYMBOL TEST"`.
-- [ ] **Cut the pattern web test sheet** (`.grill/surface-patterns.md`): `C:\Projects\Laser lightburn\PATTERN WEB TEST\00_pattern-web-test.lbrn2`,
-      about 8 min (7.7 of it CUT), preview `00_pattern-web-test.png`. Eight plates, HEX and VORONOI at 10 mm cells,
-      webs of 1.5, 2, 2.5 and 3 mm, cut with burn X 0.185 / Y 0.15. Report per plate: did every cell drop out, is the web
+- [ ] **Cut the pattern web test booklet** (`.grill/surface-patterns.md`): `C:\Projects\Laser lightburn\PATTERN WEB TEST\00_pattern-web-test-booklet.lbrn2`,
+      about 9 min (8.6 of it CUT), preview `00_pattern-web-test-booklet_wood.png`. A cover (the eatingVoltage logo) and
+      eight plates, HEX and VORONOI at 10 mm cells, webs of 1.5, 2, 2.5 and 3 mm, cut with burn X 0.185 / Y 0.15; two
+      Ø5 cord holes along every page's left edge, split so the dropouts fall through. Also say whether the split halves
+      fell through and the cord binding works. Report per plate: did every cell drop out, is the web
       whole (no breaks, no charred-through spots), which web is too weak for a box wall when you bend it gently. The
       thinnest one you'd put on a box becomes the app's minimum (2 mm until then). Rebuild:
       `.venv/Scripts/python scripts/pattern_web_test.py "C:\Projects\Laser lightburn\PATTERN WEB TEST"`.
