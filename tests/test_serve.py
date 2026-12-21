@@ -345,6 +345,37 @@ class BringForward(unittest.TestCase):
         self.assertEqual(self.raised, [])
 
 
+class JobLog(unittest.TestCase):
+    """The eVlaser job log starts hidden, from the skill's scripts folder; nothing is started here."""
+
+    def test_starts_pythonw_without_a_window(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "evlaser"))
+            open(os.path.join(d, "evlaser", "joblog.py"), "w").close()
+            calls = []
+            self.assertTrue(serve.start_joblog(launch=lambda cmd, **kw: calls.append((cmd, kw)), scripts=d))
+        (cmd, kw), = calls
+        self.assertEqual(cmd[1:], ["-m", "evlaser.joblog", "run", "--app", "superboxes"])
+        if os.path.isfile(os.path.join(os.path.dirname(sys.executable), "pythonw.exe")):
+            self.assertEqual(os.path.basename(cmd[0]).lower(), "pythonw.exe")
+        self.assertEqual(kw["cwd"], d)
+        self.assertTrue(kw["creationflags"] & 0x08000000)          # CREATE_NO_WINDOW
+
+    def test_skipped_without_the_skill(self):
+        calls = []
+        with tempfile.TemporaryDirectory() as d:
+            self.assertFalse(serve.start_joblog(launch=lambda *a, **kw: calls.append(a), scripts=d))
+        self.assertEqual(calls, [])
+
+    def test_a_failed_start_is_quiet(self):
+        def boom(*a, **kw):
+            raise OSError("no python")
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "evlaser"))
+            open(os.path.join(d, "evlaser", "joblog.py"), "w").close()
+            self.assertFalse(serve.start_joblog(launch=boom, scripts=d))
+
+
 class Endpoint(unittest.TestCase):
     """The HTTP side: only the app's own page gets an answer."""
 

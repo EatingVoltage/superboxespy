@@ -239,6 +239,27 @@ def lightburn_exe():
                 None)
 
 
+# ------------------------------------------------------------------ the job log
+# Every LightBurn job's real time and what it ran, read off LightBurn's REST API while a superboxes (or Scrap blocks)
+# window is open (Samuel, 2026-12-21). The logger is the eVlaser skill's evlaser/joblog.py: hidden (pythonw), one at a
+# time, it stops by itself once no such window is left and no job runs. Skipped where the skill isn't installed.
+EVLASER_SCRIPTS = os.path.join(os.path.expanduser("~"), ".claude", "skills", "eVlaser", "scripts")
+
+
+def start_joblog(launch=subprocess.Popen, scripts=EVLASER_SCRIPTS):
+    if not os.path.isfile(os.path.join(scripts, "evlaser", "joblog.py")):
+        return False
+    exe = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")   # never a console window
+    exe = exe if os.path.isfile(exe) else sys.executable
+    try:
+        launch([exe, "-m", "evlaser.joblog", "run", "--app", "superboxes"], cwd=scripts,
+               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+               creationflags=0x08000000 | 0x00000200)   # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
+        return True
+    except OSError:
+        return False
+
+
 def launch_lightburn(path):
     exe = lightburn_exe()
     if exe:   # a GUI program: no console window; its own process group, so Ctrl+C here doesn't reach it
@@ -734,6 +755,7 @@ def main():
     if not os.path.isfile(os.path.join(DIST, "index.html")):
         sys.exit("No build found. Run once:  npm install  &&  npm run setup  &&  npm run build")
     url = "http://localhost:%d/" % a.port + open_hash(a.file)
+    start_joblog()                # a window is about to open (does nothing if the logger already runs)
     if already_running(a.port):   # started before: open another window on it instead of a second server
         print("superboxes already running at %s" % url)
         open_app(url, a.browser)
