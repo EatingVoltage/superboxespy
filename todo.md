@@ -3,8 +3,9 @@
 Things that need Samuel at the laser or his answer. The plans and their reasons are in `.grill/face-editor.md`.
 
 - [ ] **Cut the CANVAS lid** (the face editor's first test cut). The files are in
-      `C:\Projects\Laser lightburn\CANVAS STARTER KIT\` (`.sbox` and `.lbrn2`). The lid is on sheet 1: about 6.6 min,
-      0.7 of it engraving, with burn X 0.185 / Y 0.15 (the measured profile).
+      `C:\Projects\Laser lightburn\CANVAS STARTER KIT\` (`.sbox` and `.lbrn2`). The lid is on sheet 1: about 6.1 min,
+      0.7 of it engraving, with burn X 0.185 / Y 0.15 (the measured profile). Its layers carry poplar's current
+      values since 2026-12-21 (patched in place, the geometry as exported in November).
 - [ ] **Say what makes that cut right.** The proposal, still unanswered: the title reads cleanly from arm's length;
       the 0.8 mm crosshatch is even, with no scorching and no cutting into the wood; the logo's double lines stay
       apart; nothing reaches the finger joints. Whatever is off gets fixed in the editor (hatch spacing, outline instead
@@ -20,7 +21,8 @@ Things that need Samuel at the laser or his answer. The plans and their reasons 
 - [ ] **A logo's fill next to hatch** (logo library): a logo 20 mm high or less fills its Scan shapes on FILL, a taller
       one is hatched. Check on a cut that both read right and the fill's time is fine.
 - [ ] **Cut the symbol test sheet** (`.grill/symbol-library.md`): `C:\Projects\Laser lightburn\SYMBOL TEST\00_symbol-test.lbrn2`,
-      about 10 min (6.8 of it FILL), preview `00_symbol-test.png`. Six plates (usb, midi-port, power, headphones,
+      about 8 min (5.2 of it FILL), preview `00_symbol-test.png`; its layers carry poplar's current values since
+      2026-12-21 (patched in place: SOLID now fills at 35 %, was 10). Six plates (usb, midi-port, power, headphones,
       screw, circuit-resistor), each at 5, 8, 12 and 20 mm, LINE over SOLID. Report: the smallest size that still
       reads in each (MIDI's five pins, the screw's thread, the resistor's zigzag), whether LINE or SOLID should be the
       default, and anything that chars into a blob or comes out too faint. That sets the smallest size the app allows
