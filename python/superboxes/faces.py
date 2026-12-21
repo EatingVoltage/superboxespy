@@ -55,13 +55,14 @@ from functools import lru_cache
 from xml.sax.saxutils import quoteattr
 
 import numpy as np
+import shapely
 from shapely import affinity
 from shapely.geometry import MultiLineString, MultiPoint, MultiPolygon, Point, Polygon, box
 from shapely.ops import unary_union
 
 from evlaser import lbrn, machine as M, svgpath, textures
 
-from . import lbrnart, svgart
+from . import lbrnart, patterns as P, svgart
 from .capture import coords_json
 from .export import rings
 from .stampcase import config as SC, shapes as SS
@@ -96,6 +97,8 @@ class Face:
     covered: object = None       # what other parts cover of it on the closed box (a lid's rim), view coordinates
     inside: bool = False         # seen from inside the box (the part's other side)
     floor: object = None         # a wall's: the box's inside floor, view y (where a board's height counts from)
+    divisions: object = None     # where parts inside the box join it through it (dividers), KEEP_OUT round them: they
+                                 # split its free area into panes for a pattern (patterns.py)
 
     def to_view(self, g):
         a, b, c, d = self.rot.ravel()
@@ -166,6 +169,7 @@ def _face(role, p, m, parts, asm, t, inside=False):
     face.covered = _covered(face, m, parts, asm, t, right, up)
     if not face.covered.is_empty:
         face.free = face.free.difference(face.covered.buffer(KEEP_OUT))
+    face.divisions = Polygon() if inside else _divisions(face, m, parts, asm, t, right, up)
     lo = (asm.get("inside") or {}).get("lo")
     if lo is not None and role in ("front", "back", "left", "right") and not inside:
         face.floor = lo[2] - m[2, 3] + face.off[1]          # view y = Z . world - Z . origin + offset
@@ -198,6 +202,31 @@ def _covered(face, m, parts, asm, t, right, up):
         vy = pts @ up - up @ m[:, 3] + face.off[1]
         regions.append(MultiPoint(np.column_stack([vx, vy])).convex_hull)
     return unary_union(regions).intersection(face.outline) if regions else Polygon()
+
+
+def _divisions(face, m, parts, asm, t, right, up):
+    """Where parts inside the box join the face through its wood (a divider's fingers in its slots), KEEP_OUT round
+    each, view coordinates: every placed part that reaches into the face from inside, as the hull of its outline
+    projected onto it. Its slots already keep the free area clear round them; this joins the clearings where the
+    slots leave gaps (where two dividers cross on a TrayLayout's floor), so a pattern stops at every divider. A part
+    that only touches the face (the walls under a lid) divides nothing."""
+    n = NORMAL[face.role]
+    d_in = n @ m[:, 3]
+    regions = []
+    for q, ql in zip(parts, asm.get("parts", [])):
+        if q.index == face.part or ql.get("group") == "loose" or q.shape is None or q.shape.is_empty:
+            continue
+        mq = np.asarray(ql["m"], float).reshape(3, 4)
+        polys = list(q.shape.geoms) if hasattr(q.shape, "geoms") else [q.shape]
+        xy = np.concatenate([np.asarray(g.exterior.coords)[:, :2] for g in polys])
+        pts = np.concatenate([np.column_stack([xy, np.full(len(xy), z), np.ones(len(xy))]) for z in (0.0, t)]) @ mq.T
+        depth = pts @ n
+        if not (depth.max() > d_in + 0.3 and depth.min() < d_in - 0.3 and depth.max() <= d_in + t + 0.05):
+            continue
+        vx = pts @ right - right @ m[:, 3] + face.off[0]
+        vy = pts @ up - up @ m[:, 3] + face.off[1]
+        regions.append(MultiPoint(np.column_stack([vx, vy])).convex_hull)
+    return unary_union(regions).buffer(KEEP_OUT).intersection(face.outline) if regions else Polygon()
 
 
 # ------------------------------------------------------------------ items
@@ -331,6 +360,8 @@ def _hole_dims(item):
 
 
 def _hole_poly(dims, cx=0.0, cy=0.0, shrink=0.0):
+    if dims[0] == "poly":                              # a pattern's cut cell: its own polygon, part coordinates
+        return dims[1].buffer(-shrink, join_style="mitre") if shrink else dims[1]
     if dims[0] in ("round", "notch"):
         return Point(cx, cy).buffer(dims[1] - shrink, quad_segs=32)
     _, w, h, r = dims
@@ -341,7 +372,13 @@ def _hole_poly(dims, cx=0.0, cy=0.0, shrink=0.0):
 
 def _hole_sub(dims, cx, cy, shrink=0.0):
     """The hole's cut path in the 'bez' format (start, [(c1, c2, end)], closed): a true circle, or a rectangle with
-    rounded corners, `shrink` inside the finished size."""
+    rounded corners, `shrink` inside the finished size; a pattern's cell as its polygon."""
+    if dims[0] == "poly":
+        g = _hole_poly(dims, shrink=shrink)
+        if g.geom_type != "Polygon":                   # shrunk in two: its biggest piece
+            g = max(getattr(g, "geoms", [g]), key=lambda q: q.area)
+        pts = [tuple(c) for c in g.exterior.coords]
+        return pts[0], [(None, None, c) for c in pts[1:]], True
     if dims[0] == "round":
         r = dims[1] - shrink
         k = ARC * r
@@ -417,7 +454,7 @@ def _lifted(got, dy):
     return affinity.translate(poly, 0, dy), lines, (x0, y0 + dy, x1, y1 + dy), fill
 
 
-def decorate(parts, asm, faces_req, t, boards=None):
+def decorate(parts, asm, faces_req, t, boards=None, material=None, draft=False):
     """The face editor's items as decorations: ({part index: [(layer, lines, or FILL's polygons)]} in part
     coordinates, for the sheets,
     the 3D and LightBurn; {role: face info} for the editor: the face's size, outline, free area and what covers it,
@@ -425,10 +462,13 @@ def decorate(parts, asm, faces_req, t, boards=None):
     lines too, view coordinates; an engraved item's lines are its decorations, drawn by the page through rot and off
     (sent once); {role: Face}; {part index: [(dims, centre)]} the holes, part coordinates, for with_holes;
     {part index: [(layer, lines)]} what the inside faces engrave on the parts' other side, part coordinates;
-    {id(geometry): item id} which decorations are which item's). boards: {role: the board's top above the inside
-    floor, mm} for the edge connectors' openings on that wall."""
+    {id(geometry): item id} which decorations are which item's; {id(geometry)} which of them are patterns'). boards:
+    {role: the board's top above the inside floor, mm} for the edge connectors' openings on that wall. material: the
+    request's (its key gives the layers' speeds for a pattern's time); draft: a slider being dragged (a pattern's hatch
+    and fill wait for the release)."""
     faces = find(parts, asm, t)
-    deco, info, holes, deco_in, owners = {}, {}, {}, {}, {}
+    deco, info, holes, deco_in, owners, patterned = {}, {}, {}, {}, {}, set()
+    speeds = P.speeds((material or {}).get("key"))
     cut_parts = {}                                     # part index: its holes, part coordinates (inside faces avoid them)
     for role, face in faces.items():
         items_out = []
@@ -477,7 +517,8 @@ def decorate(parts, asm, faces_req, t, boards=None):
         elif face.inside and face.part in cut_parts:     # the outside's holes, seen from inside
             here = [face.to_view(cut_parts[face.part])]
         holes_view = unary_union(here).buffer(1.0) if here else None
-        for item in (it for it in reqs if it.get("kind") != "hole"):
+        shapes = {item.get("id"): q for item, q, _b in cut}    # what a pattern clears round, view coordinates
+        for item in (it for it in reqs if it.get("kind") not in ("hole", "pattern")):
             try:
                 got = place(item, face)
             except ValueError as e:                     # an imported file that isn't SVG, a logo that's gone
@@ -498,6 +539,10 @@ def decorate(parts, asm, faces_req, t, boards=None):
                     out.append((layer, g))
                     owners[id(g)] = item.get("id")
             items_out.append({"id": item.get("id"), "bounds": [round(v, 2) for v in bounds], "bad": bad})
+            shapes[item.get("id")] = (unary_union([g for g in (polys, fill) if not g.is_empty]), lines,
+                                      bool(item.get("halo_box")))
+        _patterns(face, reqs, shapes, here, items_out, deco_in if face.inside else deco, holes, cut_parts, owners,
+                  patterned, speeds, draft)
         info[role] = {"part": face.part, "w": round(face.w, 2), "h": round(face.h, 2),
                       "rot": face.rot.round(9).tolist(), "off": [float(v) for v in face.off],
                       "outline": _rings(face.outline), "free": _rings(face.free), "covered": _rings(face.covered),
@@ -505,7 +550,99 @@ def decorate(parts, asm, faces_req, t, boards=None):
                       "floor": None if face.floor is None else round(face.floor, 2),
                       "board": None if face.floor is None or not isinstance(board, (int, float))
                       else round(face.floor + board, 2)}
-    return deco, info, faces, holes, deco_in, owners
+    return deco, info, faces, holes, deco_in, owners, patterned
+
+
+def _patterns(face, reqs, shapes, here, items_out, out, holes, cut_parts, owners, patterned, speeds, draft):
+    """The face's patterns (patterns.py), after its holes and engraved items: each fills its area less a halo round
+    them (their drawing grown by the pattern's margin; an item's box with "halo_box"; a hole by at least the web when
+    the pattern cuts). Engraving goes to `out`; cut cells to `holes` and `cut_parts`, as the hole items' do."""
+    items = [it for it in reqs if it.get("kind") == "pattern"]
+    if not items:
+        return
+    panes = face.free if face.divisions is None or face.divisions.is_empty else face.free.difference(face.divisions)
+    cells_here = []
+    for item in items:
+        o = P.options(item, inside=face.inside)
+        region, bounds, error = _pattern_area(item, o, face, panes)
+        if error:
+            items_out.append(_failed(item, error, hole=False))
+            continue
+        clear = []
+        for key, val in shapes.items():
+            if isinstance(val, tuple):                 # an engraved item: (its areas, its lines, box only)
+                area, lines, boxed = val
+                clear.append(box(*unary_union([area, lines]).bounds).buffer(o["margin"], join_style="mitre")
+                             if boxed else _halo(area, lines, o["margin"]))
+            else:                                      # a hole
+                clear.append(val.buffer(max(o["margin"], o["web"] if o["style"] == "cut" else 0.0, 0.5)))
+        clear += [g.buffer(max(o["margin"], 0.5)) for g in here if not any(g is v for v in shapes.values())]
+        if clear:
+            region = region.difference(unary_union(clear))
+        target = shapes.get(o["grad_to"]) if o["grad"] == "item" else None
+        focus = unary_union([target[0], target[1]]) if isinstance(target, tuple) else target
+        focus = focus.simplify(0.3) if focus is not None and not focus.is_empty else None
+        lines, fill, cells, mins = P.drawn(o, region, focus, draft, speeds)
+        got = {"id": item.get("id"), "bounds": [round(v, 2) for v in bounds], "bad": False, "pattern": True,
+               "minutes": round(mins, 1), "slow": mins > P.FILL_SLOW and not fill.is_empty,
+               "count": len(cells) or None}
+        if region.is_empty or (lines.is_empty and fill.is_empty and not cells):
+            got.update(bad=True, error="nothing to fill here: the halos or the edges take it all")
+        for layer, g in ((M.LINE, lines), (M.FILL, fill)):
+            if not g.is_empty:
+                g = face.to_part(g)
+                out.setdefault(face.part, []).append((layer, g))
+                owners[id(g)] = item.get("id")
+                patterned.add(id(g))
+        if cells:
+            holes.setdefault(face.part, []).extend((_turned(("poly", c, item.get("id")), face), (0.0, 0.0))
+                                                   for c in cells)
+            cells_here.extend(cells)
+            got.update(hole=True, lines=_round(_outline_lines(MultiPolygon(cells))))
+        items_out.append(got)
+    if cells_here:
+        cut_parts[face.part] = unary_union([cut_parts.get(face.part, Polygon())] +
+                                           [face.to_part(g) for g in cells_here])
+
+
+def _halo(area, lines, margin):
+    """The clearing a pattern keeps round an engraved item: its silhouette - its shapes without their holes (a
+    letter's counter), its line art's closed loops filled - grown by `margin`, and gaps narrower than about twice the
+    margin (between two letters) bridged, so the pattern hugs the word, not every stroke. What the bridged strokes
+    close in (a Λ standing on a rule) is filled too; a bowl that stays open (a C) keeps its pattern."""
+    solid = [Polygon(p.exterior) for p in P._pieces([area])]
+    if not lines.is_empty:
+        solid += P._pieces([shapely.polygonize(lbrn._lines(lines))])
+        solid.append(lines)
+    if not solid:
+        return Polygon()
+    c = max(margin, 2.0)
+    closed = unary_union(solid).buffer(margin + c, quad_segs=8).buffer(-c, quad_segs=8)
+    return unary_union([Polygon(p.exterior) for p in P._pieces([closed])])
+
+
+def _pattern_area(item, o, face, panes):
+    """(area, bounds, error) of a pattern, view coordinates: the pane its pin point is in (or the nearest), every
+    pane, or its rectangle or circle placed by its anchor, cut to the panes."""
+    if panes.is_empty:
+        return None, None, "no room on this face"
+    anchor = item.get("anchor") if item.get("anchor") in ANCHORS else "c"
+    if o["area"] in ("pane", "panes"):
+        if o["area"] == "panes":
+            return panes, panes.bounds, None
+        fx, fy = _spot((0, 0, face.w, face.h), anchor)
+        pt = Point(fx + float(item.get("dx") or 0), fy + float(item.get("dy") or 0))
+        comps = list(panes.geoms) if hasattr(panes, "geoms") else [panes]
+        pane = min(comps, key=lambda g: (g.distance(pt), -g.area))
+        return pane, pane.bounds, None
+    shp = P.shape(o, item)
+    fx, fy = _spot((0, 0, face.w, face.h), anchor)
+    ix, iy = _spot(shp.bounds, anchor)
+    shp = affinity.translate(shp, fx + float(item.get("dx") or 0) - ix, fy + float(item.get("dy") or 0) - iy)
+    area = shp.intersection(panes)
+    if area.is_empty:
+        return None, None, "outside the free area: drag it onto the face"
+    return area, shp.bounds, None
 
 
 def _notch_ok(disc, r, face, t):
@@ -543,6 +680,8 @@ def _turned(dims, face):
     when it's turned a quarter."""
     if dims[0] == "rect" and abs(face.rot[0, 0]) < 0.5:
         return ("rect", dims[2], dims[1], dims[3])
+    if dims[0] == "poly":
+        return ("poly", face.to_part(dims[1])) + tuple(dims[2:])
     return dims
 
 
@@ -564,6 +703,8 @@ def with_holes(parts, holes, per_axis, burn):
                 if notched is None:
                     continue
                 p.subpaths[M.CUT] = notched
+            elif dims[0] == "poly" and _hole_poly(dims, shrink=shrink).is_empty:
+                continue                               # too small to cut once the burn is taken off
             else:
                 p.subpaths[M.CUT].append(_hole_sub(dims, cx, cy, shrink))
             cut.append(_hole_poly(dims, cx, cy))
@@ -577,9 +718,58 @@ def with_holes(parts, holes, per_axis, burn):
     return out
 
 
-def footprints(deco):
-    """{part index: the area its items take (their boxes, part coordinates)}, for the maker's mark to keep clear of."""
-    return {i: unary_union([box(*g.bounds) for _, g in items if not g.is_empty]) for i, items in deco.items()}
+def footprints(deco, skip=()):
+    """{part index: the area its items take (their boxes, part coordinates)}, for the maker's mark to keep clear of;
+    skip: decorations left out (an engraved pattern, which clears round the mark itself: clear_patterns)."""
+    return {i: unary_union([box(*g.bounds) for _, g in items if not g.is_empty and id(g) not in skip])
+            for i, items in deco.items()}
+
+
+def spare_fixed(holes, deco, info, faces):
+    """The holes without the cut patterns' cells that run into what export.decorations engraves on their part (the
+    maker's mark, engraved labels): its box, P.MARGIN all round (at least HOLE_WEB). The editor's view of those
+    patterns (info: their cut lines and count) follows."""
+    out = {}
+    for i, hs in holes.items():
+        fixed = [box(*g.bounds) for layer, g in deco.get(i, []) if layer in (M.LINE, M.FILL) and not g.is_empty]
+        if not fixed or not any(h[0][0] == "poly" for h in hs):
+            out[i] = hs
+            continue
+        clear = unary_union(fixed).buffer(max(P.MARGIN, HOLE_WEB), join_style="mitre")
+        out[i] = [h for h in hs if h[0][0] != "poly" or not h[0][1].intersects(clear)]
+        for role, face in faces.items():
+            if face.part != i or face.inside or role not in info:
+                continue
+            seen = face.to_view(clear)
+            for it in info[role]["items"]:
+                if it.get("pattern") and it.get("hole") and it.get("lines"):
+                    it["lines"] = [r for r in it["lines"] if not seen.intersects(Polygon(r))]
+                    it["count"] = len(it["lines"]) or None
+    return out
+
+
+def clear_patterns(face_deco, deco, patterned, owners):
+    """Engraved patterns cut back round what export.decorations engraves on their part (the maker's mark, engraved
+    labels): its box, P.MARGIN all round. face_deco's entries are replaced; owners and patterned follow."""
+    for i, items in face_deco.items():
+        if not any(id(g) in patterned for _l, g in items):
+            continue
+        fixed = [box(*g.bounds) for layer, g in deco.get(i, []) if layer in (M.LINE, M.FILL) and not g.is_empty]
+        if not fixed:
+            continue
+        clear = unary_union(fixed).buffer(P.MARGIN, join_style="mitre")
+        for k, (layer, g) in enumerate(items):
+            if id(g) not in patterned or not g.intersects(clear):
+                continue
+            g2 = g.difference(clear)
+            if layer == M.FILL:
+                g2 = MultiPolygon(P._pieces([g2]))
+            else:
+                g2 = MultiLineString([ls for ls in lbrn._lines(g2)])
+            owners[id(g2)] = owners.pop(id(g), None)
+            patterned.discard(id(g))
+            patterned.add(id(g2))
+            items[k] = (layer, g2)
 
 
 def show_fixed(info, faces, deco):

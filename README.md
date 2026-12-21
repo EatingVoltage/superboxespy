@@ -164,6 +164,25 @@ is the +0.00 plates turned 90°. With correct compensation they fit exactly like
   "Sheet N: inside first", turn it over left to right back into the stop, run "Sheet N". LightBurn's Notes say so. A
   sheet that isn't 297 mm wide shifts the inside engraving by the difference; make a registration test cut first.
   The 3D shows the inside engraving on the inner face, the sheets show it faint (it's underneath as cut).
+- **Patterns** (`.grill/surface-patterns.md`): **Pattern** in a face's toolbar fills an area with cells: **Voronoi**
+  stones (**even** from scattered to even sizes, **Shuffle** for another scatter), **Hex** or **Grid** (row **shift**
+  50 % lays bricks, **ratio** for rectangles), **turn** for the last two. **cell** is a stone's spacing, a hexagon's
+  width, a square's side. The cells are engraved as **Line** (each outline once; at **web** 0 one line between two
+  cells, a couple of minutes a lid), **Hatch** (outlined and crosshatched on LINE, dark, a few minutes), **Fill** (FILL,
+  solid dark: its minutes turn amber above 10, a whole lid is 30-40) or cut out, **Cut** (a lattice, at least 2 mm of
+  wood between the cells until the web test sheet says otherwise; outside faces only). **web** is the wood between the
+  cells; **Invert** (Hatch, Fill) darkens the web instead; **Whole cells** keeps only cells wholly inside the area (on
+  for Cut). The **gradient** makes the cells grow or shrink **Across** the area (a direction, 90° from the bottom up)
+  or **From item** (out from one item on the face, the title): from the start % to the end % of the cell, **Eased**
+  at both ends. Stones change their spacing; hexagons and squares keep their places and shrink in them.
+  It fills **its pane**: a divider's slots split a face into panes (TypeTray's front, TrayLayout's floor), and the
+  pattern stops at every divider, also where the slots leave gaps. It follows the pane when the box changes size.
+  Drag it into another pane; **All panes** lays one field across the face; drag a corner (or pick **Rectangle** /
+  **Circle**) for a shape of its own, anchored like any item. It keeps a **halo** round the other items on the face,
+  hugging the word (a letter's counter stays clear); **Box around it** on an item clears a box instead. Holes and the
+  maker's mark always get a clearing: a cut pattern leaves out its cells where the mark goes. The bar shows the time
+  (a first guess, as the sheets'). A pattern draws the same from its stored seed on every PC.
+  `scripts/pattern_web_test.py` writes the web test sheet (hex and Voronoi at webs of 1.5, 2, 2.5 and 3 mm).
 
 ## The stamp case
 
@@ -296,6 +315,11 @@ Done:
   holes, the curve (front and back angle, fullness, overhang, nose) and the chamfer are the box's settings, all inside
   sizes. A curve that still comes within 3 mm of a cord hole is refused. The 3D draws the cords and their knots. Not
   cut yet.
+
+- patterns on the faces, slice 1 (2026-12-21, see `.grill/surface-patterns.md`): Voronoi, hex and grid cells in
+  a pane, every pane or a shape; Line, Hatch, Fill and Cut; invert, whole cells, the gradient across or from an item;
+  halos round the items and the mark; the time per pattern; the web test sheet. Not cut yet. Next: stamps (a symbol
+  in every cell), jitter and the line patterns (slice 2), then a pattern that wraps the whole box (slice 3).
 
 Not placed in 3D yet: Console2's panel springs, back-wall latches and latch clamps (8 small parts). They lie in front
 of the box. ABox's over-the-top lid sits on the box (Lift cover takes it off); its other lid styles' parts lie

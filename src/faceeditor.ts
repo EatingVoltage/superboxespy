@@ -12,8 +12,14 @@
 // true size), or click it. A selected text, logo, SVG or symbol has corner handles: drag one to size it, proportions
 // kept, the opposite corner fixed.
 //
-// The toolbar over the face adds things (Text, Library, SVG…, Hole ▾) and picks the side; its ? card holds the keys.
-// The bar under the face shows only the selected item's settings (.grill/ui-toolbars-menus.md).
+// Pattern fills an area with cells (python/superboxes/patterns.py, .grill/surface-patterns.md): Voronoi stones,
+// hexagons or a grid, engraved as lines, hatched, filled or cut out. It fills the pane it's in (dividers split a face
+// into panes) and follows the pane when the box changes size; drag it to another pane; drag a corner and it becomes a
+// rectangle of its own. It keeps a halo round the other items on the face. It's drawn under them and picked where
+// nothing else is.
+//
+// The toolbar over the face adds things (Text, Library, SVG…, Hole ▾, Pattern) and picks the side; its ? card holds
+// the keys. The bar under the face shows only the selected item's settings (.grill/ui-toolbars-menus.md).
 
 import { openFile } from "./files";
 import { h } from "./params";
@@ -49,6 +55,12 @@ const SYMBOL_SIZE = 10;  // mm: a new symbol's grid (its 24 units)
 const FILL_MAX = 20;     // mm: a logo this high or less fills its filled shapes, a taller one is hatched (faces.FILL_MAX)
 const SIZED = new Set(["text", "logo", "svg", "symbol"]);   // what the corner handles size (a hole keeps its typed size)
 const SHOWN = 120;       // symbols listed for a search at most: type more to narrow it down
+const WEB_CUT = 2;       // mm: a cut pattern's web at least (patterns.WEB_CUT)
+
+/** A new pattern: Voronoi stones over the pane it lands in, engraved as one line between neighbours. */
+const newPattern = (): Partial<FaceItem> => ({ kind: "pattern", pattern: "voronoi", area: "pane", cell: 10, web: 0,
+  style: "line", even: 0.6, margin: 2, grad: "off", seed: newSeed(), size: 0, rot: 0 });
+const newSeed = () => Math.floor(Math.random() * 2 ** 31);
 
 let library: LogoEntry[] | null = null;           // the last listing of the logos folder
 let reading: Promise<LogoEntry[]> | null = null;
@@ -152,6 +164,8 @@ export class FaceEditor implements PageEditor {
   private drag: { id: string; x0: number; y0: number; dx: number; dy: number; moved: boolean } | null = null;
   // a corner handle being dragged: the opposite corner (fx, fy) stays, the item scales by k
   private resize: { id: string; fx: number; fy: number; hx: number; hy: number; b: number[]; size: number; k: number } | null = null;
+  // a pattern's corner being dragged: the opposite corner (fx, fy) stays, the corner is at (x, y); a circle stays round
+  private reshape: { id: string; fx: number; fy: number; x: number; y: number; round: boolean } | null = null;
   private lib: HTMLElement;                    // the library's popover
   private libSearch: HTMLInputElement;         // ... its search box
   private libBody: HTMLElement;                // ... and what it lists
@@ -313,7 +327,7 @@ export class FaceEditor implements PageEditor {
     const view = (r: number[][]) => r.map(([x, y]) => [a * x + b * y + ox, c * x + d * y + oy]);
     const inside = this.side === "in";
     const deco = this.host.build()?.parts[f.part]?.deco ?? [];
-    for (const it of f.items) {
+    for (const it of this.patternsFirst(f.items)) {
       // per item: its art (moved and scaled as a whole), then its hit box and handles (paint)
       const ig = svgEl("g"), art = svgEl("g");
       if (it.bounds) {
@@ -331,6 +345,23 @@ export class FaceEditor implements PageEditor {
     g.append(over);
     this.svgRoot.replaceChildren(g);
     this.scene = { f, key: this.faceKey, items, over };
+  }
+
+  /** The face's items with its patterns first: drawn under the rest, so they're picked only where nothing else is. */
+  private patternsFirst<T extends { id: string }>(list: T[]): T[] {
+    const kinds = new Map(this.items().map((i) => [i.id, i.kind]));
+    const rank = (x: T) => (kinds.get(x.id) === "pattern" ? 0 : 1);
+    return [...list].sort((a, b) => rank(a) - rank(b));
+  }
+
+  /** A pattern's rectangle while its corner is dragged: from the fixed corner to the pointer (a circle: square). */
+  private reshaped(r: NonNullable<FaceEditor["reshape"]>): number[] {
+    let [w, h] = [r.x - r.fx, r.y - r.fy];
+    if (r.round) {
+      const d = Math.max(Math.abs(w), Math.abs(h));
+      [w, h] = [d * Math.sign(w || 1), d * Math.sign(h || 1)];
+    }
+    return [Math.min(r.fx, r.fx + w), Math.min(r.fy, r.fy + h), Math.max(r.fx, r.fx + w), Math.max(r.fy, r.fy + h)];
   }
 
   /** The items as they stand: an item dragged moves, one sized scales about its fixed corner; hit boxes, handles,
@@ -359,14 +390,27 @@ export class FaceEditor implements PageEditor {
       const move = r ? `translate(${r.fx} ${r.fy}) scale(${r.k}) translate(${-r.fx} ${-r.fy})` : ox || oy ? `translate(${ox} ${oy})` : null;
       if (move) node.art.setAttribute("transform", move);
       else node.art.removeAttribute("transform");
-      const [x0, y0, x1, y1] = r ? this.scaled(r) : shift(it.bounds, ox, oy);
-      const bad = (d && d.id === it.id && d.moved) || r ? !this.clear(f, [x0, y0, x1, y1]) : it.bad;
+      const pattern = item.kind === "pattern";
+      const rs = this.reshape?.id === it.id ? this.reshape : null;
+      const [x0, y0, x1, y1] = rs ? this.reshaped(rs) : r ? this.scaled(r) : shift(it.bounds, ox, oy);
+      // a pattern is cut to the free area wherever it goes: it's red only when Python finds nothing to fill
+      const bad = !pattern && ((d && d.id === it.id && d.moved) || r) ? !this.clear(f, [x0, y0, x1, y1]) : it.bad;
       node.g.append(svgEl("rect", { x: x0 - 1, y: y0 - 1, width: x1 - x0 + 2, height: y1 - y0 + 2, "data-id": it.id,
-        class: `hit face-item${this.selected === it.id ? " sel" : ""}${bad ? " bad" : ""}` }));
-      if (this.selected === it.id && !d?.moved && SIZED.has(item.kind)) this.handles(node.g, f, it.id, [x0, y0, x1, y1]);
+        class: `hit face-item${pattern ? " face-pattern" : ""}${this.selected === it.id ? " sel" : ""}${bad ? " bad" : ""}` }));
+      if (this.selected === it.id && !d?.moved && (SIZED.has(item.kind) || (pattern && item.area !== "panes"))) {
+        this.handles(node.g, f, it.id, [x0, y0, x1, y1]);
+      }
     }
     s.over.replaceChildren();
     if (this.resize) this.sizeLabel(s.over, f);
+    if (this.reshape) {
+      const [x0, y0, x1, y1] = this.reshaped(this.reshape);
+      const px = this.mmPerPx(f);
+      const t = svgEl("text", { x: x1 + 6 * px, y: -(y1 + 6 * px), transform: "scale(1 -1)", class: "face-size",
+        "font-size": 13 * px });
+      t.textContent = this.reshape.round ? `Ø${+(x1 - x0).toFixed(1)} mm` : `${+(x1 - x0).toFixed(1)} × ${+(y1 - y0).toFixed(1)} mm`;
+      s.over.append(t);
+    }
     // while dragging: where it will pin
     if (d?.moved) {
       const it = f.items.find((i) => i.id === d.id);
@@ -448,7 +492,11 @@ export class FaceEditor implements PageEditor {
     }
     const it = this.info()[this.faceKey]?.items.find((i) => i.id === id);
     const item = this.items().find((i) => i.id === id);
-    if (handle && it?.bounds && item) {
+    if (handle && it?.bounds && item?.kind === "pattern") {
+      const [x0, y0, x1, y1] = it.bounds;
+      const [hx, hy] = [handle.endsWith("l") ? x0 : x1, handle.startsWith("b") ? y0 : y1];
+      this.reshape = { id, fx: x0 + x1 - hx, fy: y0 + y1 - hy, x: hx, y: hy, round: item.area === "round" };
+    } else if (handle && it?.bounds && item) {
       const [x0, y0, x1, y1] = it.bounds;
       const [hx, hy] = [handle.endsWith("l") ? x0 : x1, handle.startsWith("b") ? y0 : y1];
       this.resize = { id, fx: x0 + x1 - hx, fy: y0 + y1 - hy, hx, hy, b: it.bounds, size: item.size, k: 1 };
@@ -465,6 +513,15 @@ export class FaceEditor implements PageEditor {
   }
 
   private move(e: PointerEvent) {
+    const rs = this.reshape;
+    if (rs) {
+      const [x, y] = this.toFace(e).map((v) => Math.round(v * 2) / 2);      // 0.5 mm steps
+      if (x !== rs.x || y !== rs.y) {
+        [rs.x, rs.y] = [x, y];
+        this.draw();
+      }
+      return;
+    }
     const r = this.resize;
     if (r) {
       const [x, y] = this.toFace(e);
@@ -480,8 +537,9 @@ export class FaceEditor implements PageEditor {
     const d = this.drag;
     if (!d) return;
     const [x, y] = this.toFace(e);
-    d.dx = x - d.x0;
     const it = this.items().find((i) => i.id === d.id);
+    if (it?.kind === "pattern" && it.area === "panes") return;      // every pane: there's nowhere else to go
+    d.dx = x - d.x0;
     d.dy = it?.board ? 0 : y - d.y0;                 // an edge connector stays at its board
     if (!d.moved && Math.hypot(d.dx, d.dy) < 0.8) return;
     d.moved = true;
@@ -489,9 +547,22 @@ export class FaceEditor implements PageEditor {
   }
 
   private up(e: PointerEvent) {
-    const d = this.drag, r = this.resize;
-    this.drag = this.resize = null;
+    const d = this.drag, r = this.resize, rs = this.reshape;
+    this.drag = this.resize = this.reshape = null;
     if (this.svgRoot.hasPointerCapture(e.pointerId)) this.svgRoot.releasePointerCapture(e.pointerId);
+    if (rs) {                    // a pattern's corner: it becomes (or stays) a shape of its own, that size
+      const f = this.info()[this.faceKey];
+      const b = this.reshaped(rs);
+      const [w, hh] = [b[2] - b[0], b[3] - b[1]];
+      if (!f || w < 2 || hh < 2) {
+        this.draw();
+        return;
+      }
+      const it = this.items().find((i) => i.id === rs.id);
+      const shape = rs.round ? { area: "round" as const, d: w } : { area: "rect" as const, w, h: hh, r: it?.area === "rect" ? it.r ?? 0 : 0 };
+      this.change(rs.id, { ...shape, ...pin(f, b) });
+      return;
+    }
     if (r) {
       const f = this.info()[this.faceKey];
       if (f && r.k !== 1) this.change(r.id, { size: Math.round(r.size * r.k * 2) / 2, ...pin(f, this.scaled(r)) });
@@ -502,6 +573,13 @@ export class FaceEditor implements PageEditor {
       this.draw();
       return;
     }
+    const item = this.items().find((i) => i.id === d.id);
+    const f = this.info()[this.faceKey];
+    if (f && item?.kind === "pattern" && (item.area ?? "pane") === "pane") {
+      const [px, py] = [d.x0 + d.dx, d.y0 + d.dy];       // dropped into the pane under the pointer
+      this.change(d.id, pin(f, [px, py, px, py]));
+      return;
+    }
     this.moveBy(d.id, d.dx, d.dy);
   }
 
@@ -509,7 +587,16 @@ export class FaceEditor implements PageEditor {
   private moveBy(id: string, dx: number, dy: number) {
     const f = this.info()[this.faceKey];
     const it = f?.items.find((i) => i.id === id);
-    if (!f || !it?.bounds) return;
+    const item = this.items().find((i) => i.id === id);
+    if (!f || !it?.bounds || !item) return;
+    if (item.kind === "pattern" && item.area === "panes") return;
+    if (item.kind === "pattern" && (item.area ?? "pane") === "pane") {
+      // a pane's pattern: its point moves, and it fills the pane the point lands in (pinned so it stays there)
+      const [ax, ay] = spot([0, 0, f.w, f.h], item.anchor);
+      const [px, py] = [ax + item.dx + dx, ay + item.dy + dy];
+      this.change(id, pin(f, [px, py, px, py]));
+      return;
+    }
     this.change(id, pin(f, shift(it.bounds, dx, dy)));
   }
 
@@ -589,6 +676,12 @@ export class FaceEditor implements PageEditor {
     const f = this.info()[this.faceKey];
     if (!f) return;
     this.addItem({ id: newId(), kind, text: "TEXT", size: 10, bold: false, style: "outline", rot: 0, anchor: "c", dx: 0, dy: 0 });
+  }
+
+  /** A pattern over the pane at the face's middle (the nearest pane when a divider runs there). */
+  addPattern() {
+    if (!this.info()[this.faceKey]) return;
+    this.addItem({ id: newId(), ...newPattern(), anchor: "c", dx: 0, dy: 0 } as FaceItem);
   }
 
   // ---------------------------------------------------------------- the library: logos and symbols
@@ -804,8 +897,9 @@ export class FaceEditor implements PageEditor {
   private duplicate() {
     const it = this.items().find((i) => i.id === this.selected);
     if (!it) return;
-    // text below the original, a hole beside it (a row of pots)
-    const copy = it.kind === "hole"
+    // text below the original, a hole beside it (a row of pots), a pattern where it is with stones of its own
+    const copy = it.kind === "pattern" ? { ...structuredClone(it), id: newId(), seed: newSeed() }
+      : it.kind === "hole"
       ? { ...structuredClone(it), id: newId(), dx: it.dx + (it.shape === "rect" ? it.w ?? 10 : it.d ?? 6) + 4 }
       : { ...structuredClone(it), id: newId(), dy: it.dy - Math.max(4, it.size * 1.5) };
     this.addItem(copy);
@@ -821,6 +915,7 @@ export class FaceEditor implements PageEditor {
     if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === "d") this.duplicate();
     else if (e.ctrlKey || e.metaKey || e.altKey) return false;
     else if (k === "Delete" || k === "Backspace") this.remove();
+    else if ((k === "r" || k === "R") && it.kind === "pattern") return false;      // it turns by its own Turn
     else if (k === "r" || k === "R") this.change(it.id, { rot: (((it.rot ?? 0) + (e.shiftKey ? 270 : 90)) % 360) as FaceItem["rot"] });
     else if (k === "Escape") {
       this.selected = null;
@@ -846,6 +941,8 @@ export class FaceEditor implements PageEditor {
       add.push(menuButton("Hole", "A hole through the wood (CUT), at its finished size: the kerf is taken care of",
         () => this.holeItems()));
     }
+    add.push(btn("Pattern", "Fill the face with cells: Voronoi stones, hexagons or a grid, engraved as lines, hatched, " +
+      "filled or cut out. It fills the pane it's in and keeps a halo round the other items", () => this.addPattern()));
     const sides = seg<"out" | "in">("Seen from", [["out", "Outside", "The face as seen from outside the box"],
       ["in", "Inside", "Its other side, as seen from inside the box: engraved on a page of its own before the sheet's, " +
         "the sheet turned over left to right"]], this.side, (v) => this.setSide(v));
@@ -865,6 +962,9 @@ export class FaceEditor implements PageEditor {
     if (f?.board != null) notes.push("Green dashes: the board's top. Edge connectors (Hole ▾) sit at it and only move " +
       "sideways; its height is in a connector's bar.");
     if (f?.fixed.length) notes.push("The maker's mark moves out of the items' way.");
+    if (this.items().some((i) => i.kind === "pattern")) notes.push("A pattern fills the pane it's in: a divider's " +
+      "slots split a face into panes. Drag it into another pane; drag a corner and it becomes a rectangle of its own. " +
+      "It keeps a halo round the other items (Box around it on an item: a box instead), and clears the maker's mark.");
     helpCard(anchor, `${TITLE[this.tab]}, seen from ${inside ? "inside" : "outside"}` +
       (f ? ` · ${f.w.toFixed(0)} × ${f.h.toFixed(0)} mm` : ""), [
       ["Drag", "move an item. It pins to the nearest corner, edge middle or the centre, and keeps that place when the box changes size"],
@@ -900,7 +1000,8 @@ export class FaceEditor implements PageEditor {
     const mm2 = (v: number) => +Math.abs(v).toFixed(2);
     const where = `${ANCHOR_NAME[it.anchor]}${it.dx || it.dy ? `, ${mm2(it.dx)} / ${mm2(it.dy)} mm` : ""}`;
     const got = f.items.find((i) => i.id === it.id);
-    const state = got?.error ? h("span", { class: "bad-text" }, it.kind === "hole" ? got.error : `can't be read: ${got.error}`)
+    const state = got?.error ? h("span", { class: "bad-text" }, it.kind === "hole" || it.kind === "pattern" ? got.error
+      : `can't be read: ${got.error}`)
       : got?.bad ? h("span", { class: "bad-text" }, "runs into an edge, a finger joint or what covers it") : "";
     // pick one of two: a segmented control, like Outside | Inside
     const styleSeg = () => seg<"outline" | "hatch">("Engraving", [["outline", "Outline", "Engraved as outlines (LINE)"],
@@ -956,6 +1057,8 @@ export class FaceEditor implements PageEditor {
         kids.push(h("span", { class: "hint" }, it.size <= FILL_MAX ? `filled (FILL, ${FILL_MAX} mm or less)`
           : `hatched (above ${FILL_MAX} mm)`));
       }
+    } else if (it.kind === "pattern") {
+      kids.push(...this.patternBar(it, got));
     } else {
       if (library === null) readLibrary().then(() => this.renderBar());     // to know whether it has filled shapes
       const entry = library?.find((l) => l.logo === it.logo);
@@ -975,8 +1078,13 @@ export class FaceEditor implements PageEditor {
         }
       }
     }
-    if (!(it.kind === "hole" && (it.shape !== "rect" || it.board))) {   // round looks the same turned; at the board it stays
+    // round looks the same turned; at the board it stays; a pattern turns by its own Turn
+    if (!(it.kind === "hole" && (it.shape !== "rect" || it.board)) && it.kind !== "pattern") {
       kids.push(btn("Rotate", "R (Shift+R the other way)", () => this.change(it.id, { rot: (((it.rot ?? 0) + 90) % 360) as FaceItem["rot"] })));
+    }
+    if (it.kind !== "pattern" && it.kind !== "hole" && this.items().some((i) => i.kind === "pattern")) {
+      kids.push(toggle("Box around it", "A pattern on this face clears a box round it, not a halo round its drawing",
+        !!it.halo_box, (on) => this.change(it.id, { halo_box: on || undefined })));
     }
     kids.push(btn("Duplicate", "Ctrl+D", () => this.duplicate()), btn("Delete", "Del", () => this.remove()),
       h("span", { class: "hint" }, where), state);
@@ -985,5 +1093,126 @@ export class FaceEditor implements PageEditor {
       ask.focus();
       ask.select();
     }
+  }
+
+  /** A pattern's settings: its cells, how they're engraved or cut, the gradient, its area and halo, its time. */
+  private patternBar(it: FaceItem, got: FaceInfo["items"][number] | undefined): (Node | string)[] {
+    const set = (patch: Partial<FaceItem>) => this.change(it.id, patch);
+    const num = (value: number, label: string, apply: (v: number) => void, step: number, min: number, max = Infinity,
+                 title = "") => {
+      const i = h("input", { type: "number", min, ...(max < Infinity ? { max } : {}), step, value: +value.toFixed(2),
+        class: "num", "aria-label": label, title: title || label }) as HTMLInputElement;
+      i.onchange = () => {
+        const v = Number(i.value);
+        if (Number.isFinite(v) && v >= min && v <= max) apply(v);
+      };
+      return i;
+    };
+    const unit = (u: string) => h("span", { class: "unit" }, u);
+    const word = (w: string, title = "") => h("span", { title }, w);
+    const kind = it.pattern ?? "voronoi", style = it.style ?? "line", area = it.area ?? "pane", grad = it.grad ?? "off";
+    const inside = this.side === "in";
+    const out: (Node | string)[] = [
+      h("b", { title: "Cells over an area of the face" }, "Pattern"),
+      seg<string>("Cells", [["voronoi", "Voronoi", "Stones round scattered points"], ["hex", "Hex", "A honeycomb"],
+        ["grid", "Grid", "Squares or rectangles; shift the rows for bricks"]], kind, (v) => set({ pattern: v as FaceItem["pattern"] })),
+      word("cell", kind === "voronoi" ? "A stone's spacing" : kind === "hex" ? "A hexagon's width across its flats" : "A cell's width"),
+      num(it.cell ?? 10, "Cell size, mm", (v) => set({ cell: v }), 0.5, 2), unit("mm"),
+    ];
+    if (kind === "voronoi") {
+      out.push(word("even", "0: scattered at random, 100: even stones"),
+        num(Math.round((it.even ?? 0.6) * 100), "Evenness, %", (v) => set({ even: v / 100 }), 10, 0, 100), unit("%"),
+        btn("Shuffle", "New stones: another scatter of the same kind", () => set({ seed: newSeed() })));
+    } else {
+      if (kind === "grid") {
+        out.push(word("shift", "Each row moved on by this share of a cell: 50 % lays bricks"),
+          num(Math.round((it.shift ?? 0) * 100), "Row shift, %", (v) => set({ shift: v / 100 }), 5, 0, 100), unit("%"),
+          word("ratio", "A cell's height to its width"),
+          num(it.ratio ?? 1, "Height to width", (v) => set({ ratio: v }), 0.1, 0.1, 10));
+      }
+      out.push(word("turn"), num(it.turn ?? 0, "Turn, degrees", (v) => set({ turn: v }), 5, -360, 360), unit("°"));
+    }
+    // how it's engraved, or cut
+    const styles: [string, string, string?][] = [["line", "Line", "Each cell's outline once (LINE): the quickest"],
+      ["hatch", "Hatch", "The cells outlined and crosshatched (LINE): dark, a few minutes"],
+      ["fill", "Fill", "The cells filled (FILL): solid dark, slow on a big area"]];
+    if (!inside) styles.push(["cut", "Cut", `The cells cut out (CUT): a lattice, at least ${WEB_CUT} mm of wood between them`]);
+    out.push(seg<string>("Engraving", styles, inside && style === "cut" ? "line" : style, (v) => {
+      const patch: Partial<FaceItem> = { style: v as FaceItem["style"] };
+      if (v === "cut") Object.assign(patch, { web: Math.max(WEB_CUT, it.web ?? 0), whole: it.whole ?? true });
+      else if (v !== "line" && !(it.web ?? 0)) patch.web = 1.5;      // dark cells want wood between them to read
+      set(patch);
+    }));
+    out.push(word("web", "Wood between the cells. Line at 0: one line between two cells"),
+      num(it.web ?? 0, "Web, mm", (v) => set({ web: v }), 0.1, style === "cut" ? WEB_CUT : 0), unit("mm"));
+    if (style === "hatch" || style === "fill") {
+      out.push(toggle("Invert", "The web dark, the cells bare wood", !!it.invert, (on) => set({ invert: on || undefined })));
+    }
+    out.push(toggle("Whole cells", "Only cells wholly inside the area: none cut off at its edge or a halo",
+      it.whole ?? style === "cut", (on) => set({ whole: on })));
+    // the size gradient
+    out.push(seg<string>("Gradient", [["off", "Even", "The same size everywhere"],
+      ["dir", "Across", "Growing or shrinking across the area, in a direction"],
+      ["item", "From item", "Growing or shrinking out from an item on the face (the title)"]], grad, (v) => {
+      const patch: Partial<FaceItem> = { grad: v as FaceItem["grad"] };
+      if (v !== "off" && (it.grad_start ?? 100) === (it.grad_end ?? 100)) Object.assign(patch, { grad_start: 40, grad_end: 100 });
+      if (v === "item" && !it.grad_to) patch.grad_to = this.items().find((i) => i.kind !== "pattern")?.id;
+      set(patch);
+    }));
+    if (grad === "dir") {
+      out.push(num(it.angle ?? 90, "Gradient direction, degrees", (v) => set({ angle: v }), 15, -360, 360,
+        "The direction it runs, from the start size to the end size: 0 left to right, 90 bottom to top"), unit("°"));
+    }
+    if (grad === "item") {
+      const others = this.items().filter((i) => i.kind !== "pattern");
+      const pick = h("select", { "aria-label": "Grows out from", title: "The item it grows out from" }) as HTMLSelectElement;
+      for (const o of others) pick.append(h("option", { value: o.id, selected: o.id === it.grad_to }, this.itemLabel(o)));
+      if (!others.length) pick.append(h("option", { value: "" }, "no item on this face"));
+      pick.onchange = () => set({ grad_to: pick.value || undefined });
+      out.push(pick);
+    }
+    if (grad !== "off") {
+      out.push(num(it.grad_start ?? 40, "Size at the start, % of the cell", (v) => set({ grad_start: v }), 5, 5, 1000,
+        grad === "item" ? "The cells' size at the item, % of the cell size" : "The cells' size at the start, % of the cell size"),
+      unit("% →"), num(it.grad_end ?? 100, "Size at the end, % of the cell", (v) => set({ grad_end: v }), 5, 5, 1000,
+        "The cells' size at the far end, % of the cell size"), unit("%"),
+      toggle("Eased", "Changes slowly at both ends, faster in between", it.grad_curve === "ease",
+        (on) => set({ grad_curve: on ? "ease" : undefined })));
+    }
+    // where it goes
+    out.push(seg<string>("Area", [["pane", "Pane", "The pane it's in: a divider's slots split a face into panes. It follows " +
+      "the pane when the box changes size"], ["panes", "All panes", "Every pane of the face, one field across the dividers"],
+      ["rect", "Rectangle", "A rectangle of its own: drag it and its corners"], ["round", "Circle", "A circle of its own"]],
+      area, (v) => {
+        const b = got?.bounds;
+        const w = b ? Math.max(10, Math.round(b[2] - b[0])) : 40, hh = b ? Math.max(10, Math.round(b[3] - b[1])) : 30;
+        set(v === "rect" ? { area: "rect", w: it.w ?? w, h: it.h ?? hh } : v === "round" ? { area: "round", d: it.d ?? Math.min(w, hh) }
+          : { area: v as FaceItem["area"] });
+      }));
+    if (area === "rect") {
+      out.push(num(it.w ?? 40, "Width, mm", (v) => set({ w: v }), 0.5, 2), word("×"),
+        num(it.h ?? 30, "Height, mm", (v) => set({ h: v }), 0.5, 2), unit("mm, r"),
+        num(it.r ?? 0, "Corner radius, mm", (v) => set({ r: v }), 0.5, 0));
+    } else if (area === "round") {
+      out.push(word("Ø"), num(it.d ?? 40, "Diameter, mm", (v) => set({ d: v }), 0.5, 2), unit("mm"));
+    }
+    out.push(word("halo", "Bare wood round the other items on the face"),
+      num(it.margin ?? 2, "Halo, mm", (v) => set({ margin: v }), 0.5, 0), unit("mm"));
+    if (got?.minutes != null) {
+      const what = style === "cut" ? `${got.count ?? 0} cells cut, ` : "";
+      out.push(h("span", { class: got.slow ? "msg-warn" : "hint", title: "A first guess, as the sheets' times: LightBurn's " +
+        "preview has the real number" }, `${what}~${got.minutes} min`));
+    }
+    return out;
+  }
+
+  /** An item as the gradient's list names it. */
+  private itemLabel(i: FaceItem): string {
+    if (i.kind === "text") return `“${(i.text ?? "").split("\n")[0].slice(0, 24)}”`;
+    if (i.kind === "logo") return (i.logo ?? "logo").replace(/\.(svg|lbrn2)$/i, "");
+    if (i.kind === "symbol") return symbolName(i.symbol ?? "") || "symbol";
+    if (i.kind === "svg") return i.name ?? "SVG";
+    if (i.kind === "hole") return i.part ?? (i.shape === "notch" ? "thumb notch" : i.shape === "rect" ? "rectangle hole" : `Ø${i.d} hole`);
+    return i.kind;
   }
 }

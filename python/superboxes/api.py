@@ -126,11 +126,19 @@ def _decorations(req, parts, asm, info, draft=False):
     each - labels, the maker's mark (clear of the face editor's items and holes on its part) and the face editor's
     items (req["faces"]) - and the faces for the editor, each with the mark's lines if it's there; owners: which
     decorations are which face item's (faces.decorate)."""
-    face_deco, face_info, found, holes, deco_in, owners = F.decorate(parts, asm, req.get("faces"), info["thickness"],
-                                                                     req.get("boards"))
-    parts = F.with_holes(parts, holes, bool(info.get("comp")), float(info.get("burn") or 0.0))
-    deco, warnings = X.decorations(parts, req.get("options") or {}, info["thickness"], req["generator"], draft,
-                                   avoid=F.footprints(face_deco), default_part=_mark_part(face_info))
+    face_deco, face_info, found, holes, deco_in, owners, patterned = F.decorate(
+        parts, asm, req.get("faces"), info["thickness"], req.get("boards"), req.get("material"), draft)
+    per_axis, burn = bool(info.get("comp")), float(info.get("burn") or 0.0)
+    # the mark keeps clear of the items but not of a pattern: the pattern clears round the mark instead. So the mark
+    # looks for room among the items' own holes, and a cut pattern then leaves out its cells round it
+    plain = {i: [h for h in hs if h[0][0] != "poly"] for i, hs in holes.items()}
+    probe = F.with_holes(parts, plain, per_axis, burn)
+    deco, warnings = X.decorations(probe, req.get("options") or {}, info["thickness"], req["generator"], draft,
+                                   avoid=F.footprints(face_deco, skip=patterned), default_part=_mark_part(face_info))
+    if plain != holes:
+        holes = F.spare_fixed(holes, deco, face_info, found)
+    parts = F.with_holes(parts, holes, per_axis, burn) if plain != holes else probe
+    F.clear_patterns(face_deco, deco, patterned, owners)
     F.show_fixed(face_info, found, deco)
     for i, items in face_deco.items():
         deco.setdefault(i, []).extend(items)

@@ -25,3 +25,16 @@ Things that need Samuel at the laser or his answer. The plans and their reasons 
       reads in each (MIDI's five pins, the screw's thread, the resistor's zigzag), whether LINE or SOLID should be the
       default, and anything that chars into a blob or comes out too faint. That sets the smallest size the app allows
       and the default style. Rebuild: `.venv/Scripts/python scripts/symbol_test_sheet.py "C:\Projects\Laser lightburn\SYMBOL TEST"`.
+- [ ] **Cut the pattern web test sheet** (`.grill/surface-patterns.md`): `C:\Projects\Laser lightburn\PATTERN WEB TEST\00_pattern-web-test.lbrn2`,
+      about 8 min (7.7 of it CUT), preview `00_pattern-web-test.png`. Eight plates, HEX and VORONOI at 10 mm cells,
+      webs of 1.5, 2, 2.5 and 3 mm, cut with burn X 0.185 / Y 0.15. Report per plate: did every cell drop out, is the web
+      whole (no breaks, no charred-through spots), which web is too weak for a box wall when you bend it gently. The
+      thinnest one you'd put on a box becomes the app's minimum (2 mm until then). Rebuild:
+      `.venv/Scripts/python scripts/pattern_web_test.py "C:\Projects\Laser lightburn\PATTERN WEB TEST"`.
+- [ ] **Cut the CANVAS box with patterns** (slice 1's test): `C:\Projects\Laser lightburn\CANVAS STARTER KIT patterns\`
+      (`.sbox` and `.lbrn2`, a new box beside the original). The lid: a hatched Voronoi, stones shrinking toward the
+      CANVAS logo, halos round the items (sheet 1's LINE ~7.6 min, the box's other engraving included). The front: a hex lattice band, 49 cells cut below
+      the lid's rim. Right when: the halo reads cleanly round the title, the hatched cells are even with no scorching
+      where hatch meets a cell edge, the cut webs hold, and the app's times are within ~20 % of LightBurn's preview.
+      Also say whether the stones in the letters' open bowls (the C, inside the V, the S's top) look right, or the logo
+      wants **Box around it** (closed-in spaces, the Λs on their rule, are kept clear).

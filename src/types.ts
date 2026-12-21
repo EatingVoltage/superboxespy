@@ -60,7 +60,7 @@ export interface LogoEntry {
  *  the face's, so it keeps its place when the box changes size (python/superboxes/faces.py). */
 export interface FaceItem {
   id: string;
-  kind: "text" | "logo" | "svg" | "symbol" | "hole";
+  kind: "text" | "logo" | "svg" | "symbol" | "hole" | "pattern";
   text?: string;               // lines split by \n
   logo?: string;               // a file in the logos folder (.svg or .lbrn2), linked by name
   symbol?: string;             // a library symbol's id ("lucide:midi-port"), with its drawing as placed (src/symbols.ts):
@@ -80,8 +80,30 @@ export interface FaceItem {
   lift?: number;               // its bottom from the board's top, mm (-0.5: air below)
   size: number;                // cap height, a logo's height, or a symbol's grid, mm
   bold?: boolean;
-  style?: "outline" | "hatch" | "line" | "solid";   // a .lbrn2 logo: "outline" for outlines only, else as drawn;
-                                                    // a symbol: its centre lines, or its strokes filled
+  style?: "outline" | "hatch" | "line" | "solid" | "fill" | "cut";   // a .lbrn2 logo: "outline" for outlines only,
+                                                    // else as drawn; a symbol: its centre lines, or its strokes
+                                                    // filled; a pattern: line, hatch, fill or cut
+  halo_box?: boolean;          // a pattern under it clears a box round it, not a halo round its drawing
+  // a pattern (python/superboxes/patterns.py, .grill/surface-patterns.md): cells over its area, engraved or cut
+  pattern?: "voronoi" | "hex" | "grid";
+  area?: "pane" | "panes" | "rect" | "round";   // its pane (the one its anchor point is in), every pane, or a shape
+                                                // (w, h, r / d)
+  cell?: number;               // mm: a stone's spacing, a hexagon's width, a square's side
+  web?: number;                // mm of wood between the cells
+  invert?: boolean;            // hatch, fill: the web dark, not the cells
+  whole?: boolean;             // whole cells only (none cut off at the area's edge)
+  even?: number;               // Voronoi: 0 random .. 1 even stones
+  shift?: number;              // grid: each row moved on by this share of a cell (0.5: bricks)
+  ratio?: number;              // grid: a cell's height / width
+  turn?: number;               // hex, grid: degrees
+  grad?: "off" | "dir" | "item";   // the size gradient: along a direction, or out from an item
+  angle?: number;              // its direction, degrees (90: from the bottom up)
+  grad_to?: string;            // the item it grows out from
+  grad_start?: number;         // % of the cell at the start (the item)
+  grad_end?: number;           // % at the far end
+  grad_curve?: "linear" | "ease";
+  margin?: number;             // mm: the halo round the items on it
+  seed?: number;
   rot: 0 | 90 | 180 | 270;
   anchor: string;              // tl t tr l c r bl b br
   dx: number;
@@ -103,7 +125,9 @@ export interface FaceInfo {
   floor: number | null;        // a wall's: the box's inside floor, view y
   board: number | null;        // a wall's: the board's top, view y, once its height is set
   items: { id: string; bounds: number[] | null; bad: boolean; lines?: number[][][]; error?: string;
-           hole?: boolean }[];   // lines: a hole's (a hole is cut, not in the deco)
+           hole?: boolean;      // lines: a hole's, or a cut pattern's cells (cut, not in the deco)
+           pattern?: boolean; minutes?: number; slow?: boolean; count?: number | null }[];
+           // a pattern's: its time (minutes, slow: a long fill), how many cells it cuts
 }
 
 // ------------------------------------------------------------------ the stamp case (python/superboxes/stampcase)

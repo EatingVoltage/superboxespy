@@ -330,6 +330,9 @@ button.toggle[aria-pressed=true] { border-color: var(--accent); color: var(--acc
 .board-svg .hit:hover { fill: rgba(242, 179, 61, .12); }
 .board-svg .hit.sel { stroke: var(--accent); fill: rgba(242, 179, 61, .18); }
 .board-svg .hit.bad { stroke: var(--bad); fill: rgba(255, 77, 109, .22); }
+/* a pattern's box is often the whole face: only a hint of amber on it, its outline when selected */
+.board-svg .hit.face-pattern:hover { fill: rgba(242, 179, 61, .05); }
+.board-svg .hit.face-pattern.sel { fill: none; stroke-dasharray: 6 4; }
 .board-svg .magnet { fill: rgba(80, 90, 110, .35); }
 .board-svg .block { stroke-dasharray: 4 3; stroke: rgba(61, 123, 255, .35); }
 .board-svg .label-box { fill: none; stroke: var(--accent); stroke-dasharray: 2 2; stroke-width: 1px; vector-effect: non-scaling-stroke; pointer-events: none; }
