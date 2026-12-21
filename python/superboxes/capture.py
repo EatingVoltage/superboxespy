@@ -458,6 +458,8 @@ def render(name, params, thickness, burn, labels=True, margin=0.0):
             "inner_corners": box.inner_corners, "attrs": _attrs(box)}
     if layout is not None:
         info["layout"] = layout
+    if callable(getattr(box, "app_params", None)):   # values the render tidied (TypeTray: sections that no longer exist)
+        info["params"] = box.app_params()
     return parts, info
 
 
@@ -481,6 +483,8 @@ def _attrs(box):
         v = getattr(box, k, None)
         if isinstance(v, list) and v and isinstance(v[0], list):
             out[k] = [[bool(e) for e in row] for row in v]
+    if callable(getattr(box, "app_attrs", None)):      # an app generator's own (TypeTray: the sections taken out)
+        out.update(box.app_attrs())
     return out
 
 

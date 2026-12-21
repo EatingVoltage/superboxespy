@@ -24,6 +24,9 @@ export type Extra =
   | { kind: "cylinder"; at: Pt3; r: number; h: number; part: number; color: "magnet" }
   | { kind: "box"; lo: Pt3; hi: Pt3; part: number; color: "stamp"; bad?: boolean; name?: string }
   | { kind: "rod"; a: Pt3; b: Pt3; r: number; part: number; color: "cord" };
+/** A divider section TypeTray can take out (python assembly._section): its box in the assembled tray, the part it's
+ *  in (null: taken out) and how it moves when the box explodes. key: as the `removed` parameter writes it. */
+export interface Section extends Extent { key: string; part: number | null; removed: boolean; explode: Pt3 }
 export interface Assembly {
   kind: "assembled" | "flat";
   parts: Placed3D[];
@@ -31,6 +34,7 @@ export interface Assembly {
   outside: Extent | null;   // measured from the placed solids, lid closed: what calipers read
   inside: Inside | null;
   extras?: Extra[];
+  sections?: Section[];
 }
 
 export const WOOD = new THREE.MeshStandardMaterial({ color: 0xf0dcb4, roughness: 0.8, metalness: 0 });

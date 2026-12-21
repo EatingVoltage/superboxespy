@@ -93,6 +93,15 @@ is the +0.00 plates turned 90°. With correct compensation they fit exactly like
   under it. **Explode** pulls the box apart, **Open lid** / **Pull drawer** / **Lift cover**
   moves what moves. **▶** next to a slider plays it back and forth; **▶ Assembly** loops: the parts come
   together, the lid opens and closes, the box comes apart again. Grabbing a slider or **⏸** stops where it is.
+- **TypeTray's dividers** come out a section at a time (`.grill/typetray-sections.md`): click a divider in the 3D and
+  the section under the pointer (the stretch beside one compartment) comes out. The section a click would change
+  turns amber under the pointer; a section that's out stays as a dashed ghost, and a click on the ghost puts it back.
+  A drag still turns the camera, and a wall in front of a divider takes the click. The side panel says how many are
+  out (**Dividers**, under the rows) and **Put all back** brings them all back. What stays of a divider is cut in
+  pieces (`inner x 2.1`, `inner x 2.2`): a piece that ends at a divider puts its fingers into finger holes in it,
+  two that end at the same crossing make a corner joint, and the floor and outer walls lose the holes of the
+  sections that are out. Compartments that join show their new size. Fewer columns or rows drop the sections that
+  no longer exist. Not with a taller back (**Back height**): that tray has no 3D yet.
 - **Dimensions** on the 3D: the finished outside (what calipers read on the closed box) and the inside, e.g.
   `50.0 in 42.6`. Sloped consoles give the inside height at the front and the back; a SlidingDrawer's inside is the
   drawer's. Boxes with compartments show each one's clear size on its floor (HobbyCase: each slot's opening), when
@@ -317,6 +326,16 @@ Done:
   holes, the curve (front and back angle, fullness, overhang, nose) and the chamfer are the box's settings, all inside
   sizes. A curve that still comes within 3 mm of a cord hole is refused. The 3D draws the cords and their knots. Not
   cut yet.
+
+- TypeTray's dividers come out a section at a time, clicked in the 3D (2026-12-22, see
+  `.grill/typetray-sections.md`): the app's own TypeTray (`python/superboxes/typetray.py`), boxes.py's with the
+  dividers in pieces joined like TrayLayout's walls (T: fingers into holes, L: a corner joint), ghosts to put a
+  section back. With nothing out it cuts what boxes.py cuts, the floor and side walls turned over: they're drawn
+  mirrored now, so their engraved side faces out even when their holes aren't symmetric (uneven rows, a section out
+  at an outer wall), which kept the face editor's Left, Right and Bottom and the maker's mark under the floor. A tray
+  with compartment labels now assembles in the 3D (its labelled walls lay flat before: a part's name holds its
+  labels). Every way a piece can end is checked in the tests: no overlaps,
+  nothing floating, no finger hole left empty. Not cut yet.
 
 - patterns on the faces, slice 1 (2026-12-21, see `.grill/surface-patterns.md`): Voronoi, hex and grid cells in
   a pane, every pane or a shape; Line, Hatch, Fill and Cut; invert, whole cells, the gradient across or from an item;

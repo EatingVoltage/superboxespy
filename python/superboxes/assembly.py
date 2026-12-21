@@ -158,15 +158,20 @@ def typetray(parts, t, attrs):
     """TypeTray: bottom, front, back (drawn mirrored), left/right side, inner x walls between the rows, inner y
     walls between the columns. Inner walls are half-lapped (slots from the top in x walls, from the bottom in y).
     Positions along a wall are measured from its u = 0 end, so every x-wall runs u -> +X and every y-wall u -> +Y
-    (the right side's holes are drawn mirrored: u -> -Y). Mirrored drawings give left-handed placements - fine."""
+    (the right side's holes are drawn mirrored: u -> -Y). Mirrored drawings give left-handed placements - fine.
+    A divider with sections taken out is in pieces (python/superboxes/typetray.py), each placed from the compartment
+    it starts beside. "sections": every divider section as a box, for the 3D to take out or put back by a click."""
+    from .typetray import Grid
     sx, sy = attrs.get("sx"), attrs.get("sy")
-    one = lambda prefix: next(iter(_by_label(parts, prefix)), None)
-    bottom, front, back, left, right = (one(n) for n in ("bottom", "front", "back", "left side", "right side"))
+    # by the label boxes.py drew each wall with: a part's name also holds its compartment labels ("a b c front")
+    named = {rect(p)["label"]: p for p in parts if rect(p)}
+    bottom, front, back, left, right = (named.get(n) for n in ("bottom", "front", "back", "left side", "right side"))
     if not (sx and sy and front and back and left and right):
         return {}
     x = sum(sx) + t * (len(sx) - 1)
     y = sum(sy) + t * (len(sy) - 1)
     h = rect(front)["y"]
+    hi = attrs.get("hi") or h
     e = max(x, y, h) * 0.35
     out = {
         front.index: _place("wall", wall_matrix(rect(front), (0, 0, 0), X, Z, -Y), -Y * e),
@@ -176,14 +181,69 @@ def typetray(parts, t, attrs):
     }
     if bottom:
         out[bottom.index] = _place("wall", wall_matrix(rect(bottom), (0, 0, 0), X, Y, -Z), -Z * e)
-    for p, yy in zip(_by_label(parts, "inner x"), _cumulative(sy, t)):
-        out[p.index] = _place("wall", wall_matrix(rect(p), (0, yy, 0), X, Z, Y), Z * e * 1.3)
-    for p, xx in zip(_by_label(parts, "inner y"), _cumulative(sx, t)):
-        out[p.index] = _place("wall", wall_matrix(rect(p), (xx, 0, 0), Y, Z, X), Z * e * 1.9)
+    grid = Grid(len(sx), len(sy), [tuple(r) for r in attrs.get("removed", [])])
     starts = lambda secs: [sum(secs[:k]) + k * t for k in range(len(secs))]
-    cells = [_cell((x0, y0, 0), (x0 + w, y0 + d, 0), (w, d))
-             for x0, w in zip(starts(sx), sx) for y0, d in zip(starts(sy), sy)] if len(sx) * len(sy) > 1 else []
-    return {"parts": out, "size": [x, y, h], "inside": _cavity((0, 0, 0), (x, y, h), cells=cells)}
+    col0, row0 = starts(sx), starts(sy)
+    ys, xs = _cumulative(sy, t), _cumulative(sx, t)       # each x wall's / y wall's slab start
+    lift = {"x": Z * e * 1.3, "y": Z * e * 1.9}
+    owner = {}                                            # (kind, wall, section) -> the part it's in
+    for kind, w, a, b, name in grid.pieces():
+        p = named.get(name)
+        if p is None:
+            continue
+        if kind == "x":
+            m = wall_matrix(rect(p), (col0[a], ys[w], 0), X, Z, Y)
+        else:
+            m = wall_matrix(rect(p), (xs[w], row0[a], 0), Y, Z, X)
+        out[p.index] = _place("wall", m, lift[kind])
+        owner.update({(kind, w, s): p.index for s in range(a, b)})
+    sections = []
+    for i, y0 in enumerate(ys):
+        for c, (x0, w) in enumerate(zip(col0, sx)):
+            sections.append(_section("x", i, c, (x0, y0, 0), (x0 + w, y0 + t, hi), owner, lift))
+    for k, x0 in enumerate(xs):
+        for r, (y0, d) in enumerate(zip(row0, sy)):
+            sections.append(_section("y", k, r, (x0, y0, 0), (x0 + t, y0 + d, hi), owner, lift))
+    cells = []
+    for cs in _tray_regions(grid):
+        rs, cl = [r for r, _ in cs], [c for _, c in cs]
+        r0, r1, c0, c1 = min(rs), max(rs), min(cl), max(cl)
+        if len(cs) != (r1 - r0 + 1) * (c1 - c0 + 1):
+            continue                   # an L-shaped compartment has no single width x depth
+        x0, x1, y0, y1 = col0[c0], col0[c1] + sx[c1], row0[r0], row0[r1] + sy[r1]
+        cells.append(_cell((x0, y0, 0), (x1, y1, 0), (x1 - x0, y1 - y0)))
+    return {"parts": out, "size": [x, y, h], "sections": sections,
+            "inside": _cavity((0, 0, 0), (x, y, h), cells=cells if len(cells) > 1 else [])}
+
+
+def _section(kind, w, s, lo, hi, owner, lift):
+    """A divider section for the 3D: its key as the `removed` parameter writes it, its box in the assembled tray, the
+    part it's in (None: taken out) and how it moves when the box explodes (with its divider)."""
+    r = lambda vs: [round(float(v), 3) for v in vs]
+    part = owner.get((kind, w, s))
+    return {"key": "%s%d:%d" % (kind, w + 1, s + 1), "lo": r(lo), "hi": r(hi), "part": part,
+            "removed": part is None, "explode": r(lift[kind])}
+
+
+def _tray_regions(grid):
+    """TypeTray's compartments: cells (row, column), rows from the front, joined where a section is out."""
+    parent = {(r, c): (r, c) for r in range(grid.m) for c in range(grid.n)}
+
+    def find(a):
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+    for r in range(grid.m):
+        for c in range(grid.n):
+            if c + 1 < grid.n and not grid.y(c, r):
+                parent[find((r, c))] = find((r, c + 1))
+            if r + 1 < grid.m and not grid.x(r, c):
+                parent[find((r, c))] = find((r + 1, c))
+    groups = {}
+    for cell in parent:
+        groups.setdefault(find(cell), []).append(cell)
+    return sorted(groups.values())
 
 
 def slidingdrawer(parts, t, attrs):
@@ -851,7 +911,7 @@ def _symmetry(p, tol):
 def assemble(name, parts, t, placements=None, sheet_w=297.0, attrs=None):
     """{"kind": "assembled"|"flat", "parts": [placement per part index], "size": [x, y, h] | None,
         "outside": extent() | None, "inside": _cavity() | None, "extras": [...] (only when the assembler has some:
-        what isn't a cut part, drawn in the 3D, src/boxscene.ts Extra)}.
+        what isn't a cut part, drawn in the 3D, src/boxscene.ts Extra), "sections": [...] (TypeTray: _section)}.
     Without an assembler for `name` the parts lie flat as on the sheets; parts an assembler doesn't place
     (lids, for now) lie in a row in front of the box."""
     fn = ASSEMBLERS.get(name)
@@ -877,6 +937,8 @@ def assemble(name, parts, t, placements=None, sheet_w=297.0, attrs=None):
            "inside": known.get("inside") if placed else None}
     if placed and known.get("extras"):
         res["extras"] = known["extras"]        # what isn't a cut part: SpiceRack's cords
+    if placed and known.get("sections"):
+        res["sections"] = known["sections"]    # TypeTray's divider sections, to take out in the 3D
     return res
 
 

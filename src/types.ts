@@ -33,7 +33,8 @@ export interface Build {
   too_big: number[];
   sheets: { index: number; offcut: number }[];
   warnings: string[];
-  info: { cli: string; thickness: number; burn: number; layout?: string };
+  // layout: TrayLayout's wall grid in step with sx/sy; params: values the build tidied (TypeTray's removed sections)
+  info: { cli: string; thickness: number; burn: number; layout?: string; params?: Record<string, any> };
   boxes_version: string;
   mark: string;
   notes?: string;
@@ -168,7 +169,7 @@ export interface StampData {
 
 export interface Param {
   name: string;
-  kind: "float" | "int" | "bool" | "choice" | "edge" | "sections" | "ints" | "text";
+  kind: "float" | "int" | "bool" | "choice" | "edge" | "sections" | "ints" | "text" | "dividers";
   default: any;
   help: string;
   min?: number;

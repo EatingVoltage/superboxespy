@@ -170,6 +170,43 @@ function sectionsRow(p: Param, value: string, onChange: OnChange) {
   return wrap;
 }
 
+// TypeTray's divider sections taken out ("x2:3 y1:2", python/superboxes/typetray.py): picked in the 3D, so the side
+// panel only says how many are out and puts them all back
+const SECTION = /^([xy])(\d+):(\d+)$/;
+
+function sectionKeys(value: string): string[] {
+  return String(value ?? "").split(/\s+/).filter((k) => SECTION.test(k));
+}
+
+/** The removed-sections text with `key` taken out or put back, in Python's order (typetray.text). */
+export function toggleSection(value: string, key: string): string {
+  const keys = new Set(sectionKeys(value));
+  if (keys.has(key)) keys.delete(key);
+  else keys.add(key);
+  const rank = (k: string) => {
+    const [, kind, w, s] = k.match(SECTION)!;
+    return [kind === "x" ? 0 : 1, Number(w), Number(s)];
+  };
+  return [...keys].sort((a, b) => {
+    const [ra, rb] = [rank(a), rank(b)];
+    return ra[0] - rb[0] || ra[1] - rb[1] || ra[2] - rb[2];
+  }).join(" ");
+}
+
+function dividersRow(p: Param, value: string, onChange: OnChange) {
+  const n = sectionKeys(value).length;
+  const count = h("span", { class: "hint" }, n ? `${n} section${n > 1 ? "s" : ""} out` : "all in");
+  const back = h("button", { type: "button", title: "Put every divider section back", disabled: !n }, "Put all back");
+  back.onclick = () => {
+    onChange(p.name, "", true);
+    count.textContent = "all in";       // the panel isn't drawn again for its own change
+    back.disabled = true;
+  };
+  return h("div", { class: "row dividers-row", title: p.help },
+    h("div", { class: "row-head" }, h("label", {}, "Dividers"), count, back),
+    h("div", { class: "hint" }, "Click a divider in the 3D to take that section out, its ghost to put it back."));
+}
+
 function textRow(p: Param, value: string, onChange: OnChange) {
   const multi = p.name === "layout";
   const el = (multi ? h("textarea", { rows: 10, spellcheck: "false", class: "mono" }) : h("input", { type: "text" })) as
@@ -192,6 +229,8 @@ export function widget(p: Param, value: any, onChange: OnChange): HTMLElement {
     case "sections":
     case "ints":
       return sectionsRow(p, String(value), onChange);
+    case "dividers":
+      return dividersRow(p, String(value ?? ""), onChange);
     default:
       return textRow(p, value, onChange);
   }

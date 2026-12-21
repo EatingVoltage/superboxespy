@@ -9,12 +9,17 @@
 // The part under the pointer in the 2D (a sheet's part, the face or board shown) turns amber, its edges drawn
 // through the parts in front of it, so a divider inside the closed box shows too. An overlapping part stays red
 // under the pointer: only its edges turn amber.
+// TypeTray's dividers come out a section at a time (.grill/typetray-sections.md): a click on a divider takes the
+// section under the pointer out, a section that's out stays as a ghost, and a click on the ghost puts it back. The
+// section a click would change shows amber under the pointer. Whatever is nearest the camera takes the click: a
+// wall in front of a divider keeps it.
 
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import * as py from "./py";
-import { BAD, BAD_EDGE, CHAR, EDGES, GeometryCache, WOOD, buildBoxScene, lights, type BoxScene, type Pt3 } from "./boxscene";
+import { BAD, BAD_EDGE, CHAR, EDGES, GeometryCache, WOOD, buildBoxScene, lights, type BoxScene, type Pt3,
+         type Section } from "./boxscene";
 import { btn, fillToolbar, toggle } from "./ui";
 import type { Build } from "./types";
 
@@ -24,6 +29,13 @@ const AMBER = 0xf2b33d;      // the interface's --accent (style.css): the dimens
 const HOT = new THREE.MeshStandardMaterial({ color: AMBER, roughness: 0.6, metalness: 0, emissive: 0x3a2600 });
 const HOT_SIDE = new THREE.MeshStandardMaterial({ color: 0xa8741a, roughness: 0.8, metalness: 0 });
 const HOT_LINE = new THREE.LineBasicMaterial({ color: AMBER, transparent: true, depthTest: false, depthWrite: false });
+// a divider section that's out (a ghost), and the section a click would take out or put back
+const GHOST = new THREE.MeshBasicMaterial({ color: 0xf0dcb4, transparent: true, opacity: 0.16, depthWrite: false });
+const GHOST_LINE = new THREE.LineDashedMaterial({ color: 0xf0dcb4, transparent: true, opacity: 0.6, dashSize: 2, gapSize: 1.5 });
+const PICK = new THREE.MeshBasicMaterial({ color: AMBER, transparent: true, opacity: 0.4, depthWrite: false });
+const UNIT = new THREE.BoxGeometry(1, 1, 1);
+const UNIT_EDGES = new THREE.EdgesGeometry(UNIT);
+const CLICK_PX = 5;           // a press that moves further is the camera's drag, not a click
 const VIEW = new THREE.Vector3(0.9, -1.5, 1.1).normalize();   // the default 3/4 view
 const GLIDE_MS = 150;
 const FILL = 0.92;            // share of the view the motion envelope fills
@@ -50,7 +62,9 @@ function remember(key: string, v: boolean) {
   }
 }
 
-export function createView3D(el: HTMLElement, toolsEl: HTMLElement, controlsEl: HTMLElement, getRequest: () => object) {
+/** onSection: a divider section was clicked (its key, python assembly._section): take it out or put it back. */
+export function createView3D(el: HTMLElement, toolsEl: HTMLElement, controlsEl: HTMLElement, getRequest: () => object,
+                             onSection?: (key: string) => void) {
   el.replaceChildren();
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -84,6 +98,13 @@ export function createView3D(el: HTMLElement, toolsEl: HTMLElement, controlsEl: 
   scene.add(extras);
   const clashDots = new THREE.Group();
   scene.add(clashDots);
+  const ghosts = new THREE.Group();     // TypeTray: the divider sections that are out
+  scene.add(ghosts);
+  const pickBox = new THREE.Group();    // the section under the pointer: amber
+  pickBox.add(new THREE.Mesh(UNIT, PICK), new THREE.LineSegments(UNIT_EDGES, HOT_LINE));
+  pickBox.renderOrder = 6;
+  pickBox.visible = false;
+  scene.add(pickBox);
   const cache = new GeometryCache();
 
   let box: BoxScene | null = null;
@@ -93,6 +114,9 @@ export function createView3D(el: HTMLElement, toolsEl: HTMLElement, controlsEl: 
   const pose = { explode: 0, open: 0 };
   let bad = new Set<number>();          // parts the overlap check found overlapping
   let hot: number | null = null;        // the part the pointer is on in the 2D
+  let sections: Section[] = [];         // TypeTray's divider sections, while the box stands assembled
+  let picked: Section | null = null;    // the one under the pointer
+  let keepView = false;                 // the next build is a section's click: keep the viewing angle
 
   /** Each part's colours: overlapping ones red, the one under the 2D's pointer amber (overlapping, only its edges:
    *  the warning stays), the rest wood. */
@@ -506,12 +530,14 @@ export function createView3D(el: HTMLElement, toolsEl: HTMLElement, controlsEl: 
     explode.input.value = String(Math.round(pose.explode * 100));
     open.input.value = String(Math.round(pose.open * 100));
     box.setPose(pose.explode, pose.open);
+    poseSections();
     redraw();
   }
 
   function applyPose() {
     if (!box) return;
     box.setPose(pose.explode, pose.open);
+    poseSections();
     clashDots.clear();
     redraw();
     scheduleClash(400);
@@ -569,6 +595,112 @@ export function createView3D(el: HTMLElement, toolsEl: HTMLElement, controlsEl: 
     }
   }
 
+  // ---- divider sections (TypeTray): ghosts for those that are out, a click takes one out or puts it back
+  const _o = new THREE.Vector3();
+  /** Where a section is in the pose shown: its box in the assembled tray, moved as its divider explodes. */
+  function sectionAt(sec: Section, grow = 0) {
+    _o.set(...sec.explode).multiplyScalar(pose.explode);
+    const lo = new THREE.Vector3(...sec.lo).add(_o).subScalar(grow);
+    const hi = new THREE.Vector3(...sec.hi).add(_o).addScalar(grow);
+    return new THREE.Box3(lo, hi);
+  }
+
+  function placeBox(o: THREE.Object3D, b: THREE.Box3) {
+    b.getCenter(o.position);
+    b.getSize(o.scale).max(new THREE.Vector3(0.01, 0.01, 0.01));
+  }
+
+  /** A ghost for every section that's out, at its own size (its dashes are in mm). */
+  function fillSections() {
+    for (const g of ghosts.children) for (const o of g.children) (o as THREE.Mesh).geometry.dispose();
+    ghosts.clear();
+    sections = box?.asm.kind === "assembled" && onSection ? box.asm.sections ?? [] : [];
+    for (const sec of sections.filter((s) => s.removed)) {
+      const size = new THREE.Box3(new THREE.Vector3(...sec.lo), new THREE.Vector3(...sec.hi)).getSize(new THREE.Vector3());
+      const geo = new THREE.BoxGeometry(size.x, size.y, size.z);
+      const mesh = new THREE.Mesh(geo, GHOST);
+      mesh.userData.section = sec;
+      const lines = new THREE.LineSegments(new THREE.EdgesGeometry(geo), GHOST_LINE).computeLineDistances();
+      const g = new THREE.Group();
+      g.add(mesh, lines);
+      g.userData.section = sec;
+      ghosts.add(g);
+    }
+    poseSections();
+  }
+
+  /** Ghosts and the amber box follow the pose (explode). */
+  function poseSections() {
+    for (const g of ghosts.children) sectionAt(g.userData.section).getCenter(g.position);
+    if (picked) placeBox(pickBox, sectionAt(picked, 0.25));
+    redraw();
+  }
+
+  const ray = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  /** The section under the pointer: the nearest thing there is a divider (that section) or a ghost, else null. */
+  function pickAt(x: number, y: number): Section | null {
+    if (!box || !sections.length) return null;
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    box.root.updateMatrixWorld(true);
+    ghosts.updateMatrixWorld(true);
+    const ghostMeshes = ghosts.children.map((g) => g.children[0]);
+    const hit = ray.intersectObjects([...box.items.map((it) => it.mesh), ...ghostMeshes], false)[0];
+    if (!hit) return null;
+    if (hit.object.userData.section) return hit.object.userData.section as Section;
+    const item = box.items.find((it) => it.mesh === hit.object);
+    const mine = item ? sections.filter((s) => s.part === item.part.index) : [];
+    let best: Section | null = null, dist = Infinity;
+    for (const sec of mine) {
+      const d = sectionAt(sec).distanceToPoint(hit.point);
+      if (d < dist) [best, dist] = [sec, d];
+    }
+    return best;
+  }
+
+  function hover(sec: Section | null) {
+    if (sec?.key === picked?.key) return;
+    picked = sec;
+    pickBox.visible = !!sec;
+    renderer.domElement.style.cursor = sec ? "pointer" : "";
+    renderer.domElement.title = sec ? (sec.removed ? "Put this divider section back" : "Take this divider section out") : "";
+    poseSections();
+  }
+
+  const press = { x: 0, y: 0 };
+  let hoverFrame = 0;
+  renderer.domElement.addEventListener("pointerdown", (ev) => {
+    press.x = ev.clientX;
+    press.y = ev.clientY;
+  });
+  renderer.domElement.addEventListener("pointermove", (ev) => {
+    if (ev.buttons || !sections.length) {
+      if (picked) hover(null);
+      return;
+    }
+    cancelAnimationFrame(hoverFrame);
+    hoverFrame = requestAnimationFrame(() => hover(pickAt(ev.clientX, ev.clientY)));
+  });
+  renderer.domElement.addEventListener("pointerleave", () => {
+    cancelAnimationFrame(hoverFrame);
+    hover(null);
+  });
+  renderer.domElement.addEventListener("click", (ev) => {
+    // a drag turns the camera; the second click of a double-click would undo the first
+    if (ev.button !== 0 || ev.detail > 1 || Math.hypot(ev.clientX - press.x, ev.clientY - press.y) > CLICK_PX) return;
+    const sec = pickAt(ev.clientX, ev.clientY);
+    if (!sec) return;
+    keepView = true;
+    hover(null);
+    onSection?.(sec.key);
+  });
+  // a double-click on a divider isn't one on empty space: the 3D doesn't fill the view
+  renderer.domElement.addEventListener("dblclick", (ev) => {
+    if (pickAt(ev.clientX, ev.clientY)) ev.stopPropagation();
+  });
+
   // ---- building
   function build(b: Build, gen: string, thickness: number) {
     if (box) {
@@ -617,6 +749,9 @@ export function createView3D(el: HTMLElement, toolsEl: HTMLElement, controlsEl: 
       : `3D assembly for ${gen} isn't built yet - its parts lie flat, as on the sheets.`;
     fillDims();
     box.setPose(pose.explode, pose.open);
+    picked = null;
+    pickBox.visible = false;
+    fillSections();
     scheduleClash(0);
   }
 
@@ -651,12 +786,14 @@ export function createView3D(el: HTMLElement, toolsEl: HTMLElement, controlsEl: 
       const key = `${gen}|${b.parts.length}`;
       build(b, gen, m.thickness);
       if (!size) resize();             // later size changes come from the ResizeObserver
-      if (key !== lastKey) {
+      if (key !== lastKey && !keepView) {
         lastKey = key;
         fit(false, true);
       } else {
+        lastKey = key;                 // a divider section's click changes the part count, not the box
         fit(true);
       }
+      keepView = false;
     },
     resize() {
       if (resize()) fit(false);

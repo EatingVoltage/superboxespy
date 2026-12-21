@@ -2,7 +2,7 @@ import * as py from "./py";
 import * as files from "./files";
 import * as cfg from "./config";
 import * as mats from "./materials";
-import { renderParams, h } from "./params";
+import { renderParams, h, toggleSection } from "./params";
 import { SheetView, problems } from "./sheetview";
 import { renderCalibration } from "./calibration";
 import { createGallery } from "./gallery";
@@ -321,6 +321,11 @@ async function rebuild(final = true) {
     const ta = document.querySelector<HTMLTextAreaElement>("#params textarea");
     if (ta && document.activeElement !== ta) ta.value = b.info.layout;
   }
+  // values the build tidied (TypeTray: divider sections that no longer exist); the panel follows after a slider's
+  // release, never under a held slider
+  const tidied = Object.entries(b.info.params ?? {}).filter(([k, v]) => (S.params[k] ?? "") !== v);
+  for (const [k, v] of tidied) S.params[k] = v;
+  if (tidied.length && final) renderParamPanel();
   // a hand-placed part stays hand-placed only if Python kept it exactly where it was
   const keptBy = new Map(kept.map((k) => [k.part, k]));
   S.manual = new Set(b.placements.filter((p) => {
@@ -810,7 +815,12 @@ async function show3D() {
   if (!S.build || !view3dShown()) return;
   if (!view3d) {
     view3dLoading ??= import("./view3d").then((mod) => {
-      view3d = mod.createView3D($("view3d"), $("view3d-tools"), $("view3d-controls"), () => request(null));
+      view3d = mod.createView3D($("view3d"), $("view3d-tools"), $("view3d-controls"), () => request(null), (key) => {
+        // TypeTray: a divider section clicked in the 3D comes out, or goes back in
+        S.params.removed = toggleSection(S.params.removed ?? "", key);
+        renderParamPanel();
+        changed(true);
+      });
     });
     await view3dLoading;
   }

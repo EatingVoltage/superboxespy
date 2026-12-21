@@ -10,10 +10,11 @@ import boxes
 from boxes import ArgparseEdgeType, BoolArg, argparseInts, argparseSections
 
 # name -> module. Order = menu order. ABox is the first fully supported type (2D, export, 3D). SpiceRack is this
-# app's own generator (python/superboxes/spicerack.py), not one of boxes.py's.
+# app's own generator (python/superboxes/spicerack.py), not one of boxes.py's; TypeTray is boxes.py's with dividers
+# that come out a section at a time (python/superboxes/typetray.py).
 GENERATORS = {
     "ABox": "boxes.generators.abox",
-    "TypeTray": "boxes.generators.typetray",
+    "TypeTray": "superboxes.typetray",
     "SpiceRack": "superboxes.spicerack",
     "TrayLayout": "boxes.generators.traylayout",
     "HingeBox": "boxes.generators.hingebox",
@@ -85,6 +86,8 @@ def _range(dest, kind, default):
 
 def _kind(action):
     t = action.type
+    if getattr(t, "ui_kind", None):          # an app generator's own widget (TypeTray's removed sections)
+        return t.ui_kind
     if isinstance(t, BoolArg):
         return "bool"
     if isinstance(t, ArgparseEdgeType):
