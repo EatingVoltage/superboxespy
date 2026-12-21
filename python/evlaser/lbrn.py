@@ -1,4 +1,4 @@
-"""Writes LightBurn .lbrn2 project files (LightBurn 2.x XML, the way LightBurn 2.1.04 saves its own; several sheets
+"""Writes LightBurn .lbrn2 project files (LightBurn 2.x XML, the way LightBurn saves its own; several sheets
 as pages of one project the way LightBurn 2.2 does).
 
 Items come from geom.Part: (layer, 'poly'|'lines'|'circle'|'bez', ...). Lines are cleaned before writing:
@@ -14,8 +14,11 @@ from shapely.geometry import GeometryCollection, LineString, MultiLineString, Mu
 from shapely.ops import linemerge
 
 GRID = 1000  # snap grid for de-duplication: 0.001 mm
-LIGHTBURN = "2.1.04"       # AppVersion of a plain one-sheet file
-PAGES_VERSION = "2.2.00"   # pages arrived in LightBurn 2.2
+# The LightBurn the user runs, as the eVlaser skill's writer stamps it since 2026-12-21 (2.1.04 one-sheet / 2.2.00
+# pages before). The stamp doesn't decide LightBurn's modified flag (*) on open: the Notes popup does (skill, LightBurn
+# file facts); superboxes' sheets keep the popup.
+LIGHTBURN = "2.2.02"       # AppVersion of a plain one-sheet file
+PAGES_VERSION = LIGHTBURN  # pages arrived in LightBurn 2.2
 
 
 def _f(v):

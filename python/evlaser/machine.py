@@ -4,7 +4,7 @@ Source of truth for layer values. SKILL.md mirrors them; if the two disagree, th
 All coordinates in the toolchain are mm, Y up, origin = lower-left corner of the sheet = LightBurn workspace 0,0.
 """
 MACHINE = "Creality Falcon2 40 W diode"
-LIGHTBURN = "2.1.04"
+LIGHTBURN = "2.2.02"
 
 # LightBurn palette indices. The colours are the user's fixed rule:
 # black = fill engrave, blue = line engrave, red = cut, green = hatch. T1 (30) is a tool layer, never output.

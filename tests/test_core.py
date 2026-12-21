@@ -272,7 +272,7 @@ class Export(unittest.TestCase):
         self.assertEqual(len(lbs), 1)
         self.assertEqual(lbs[0]["name"], "abox.lbrn2")
         lb = lbs[0]["content"]
-        self.assertIn('AppVersion="2.2.00"', lb)
+        self.assertIn('AppVersion="2.2.02"', lb)
         self.assertIn('CurrentPage="0" Page0Name="Sheet 1"', lb)
         self.assertEqual(re.findall(r'SubType="Page" Name="([^"]+)"', lb), ["Sheet %d" % k for k in range(2, n + 1)])
         self.assertEqual(lb.count("<CutSetting "), len(set(re.findall(r'CutIndex="(\d+)"', lb))))   # layers once
